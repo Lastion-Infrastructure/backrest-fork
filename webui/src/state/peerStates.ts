@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
+import { Repo } from "../../gen/ts/v1/config_pb";
 import { PeerState } from "../../gen/ts/v1sync/syncservice_pb";
 import { syncStateService } from "../api/client";
 
 // Type intersection to combine properties from Repo and RepoMetadata
-export interface RepoProps {
+export interface RepoProps extends Partial<Repo> {
   id: string;
   guid: string;
 }

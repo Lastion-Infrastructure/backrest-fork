@@ -18,6 +18,8 @@ import {
   FiSettings,
   FiLock,
   FiGlobe,
+  FiRadio,
+  FiActivity,
 } from "react-icons/fi";
 import { formatErrorAlert, alerts } from "../../components/common/Alerts";
 import { backrestService, authenticationService } from "../../api/client";
@@ -29,6 +31,8 @@ import {
   MultihostSchema,
   Multihost_PeerSchema,
   Multihost_Permission_Type,
+  HomeAssistantMqttSchema,
+  AdvancedHealthSchema,
 } from "../../../gen/ts/v1/config_pb";
 import { GeneratePairingTokenRequestSchema } from "../../../gen/ts/v1/service_pb";
 import { useSyncStates } from "../../state/peerStates";
@@ -73,7 +77,6 @@ export const SettingsModal = () => {
     () => config?.multihost?.pairingTokens?.length || 0,
   );
 
-
   // Local state initialized from config
   const [formData, setFormData] = useState<any>(() => {
     if (!config) return null;
@@ -98,6 +101,25 @@ export const SettingsModal = () => {
             toJson(Multihost_PeerSchema, peer, { alwaysEmitImplicit: true }),
           ) || [],
       },
+      homeAssistantMqtt: config.homeAssistantMqtt
+        ? toJson(HomeAssistantMqttSchema, config.homeAssistantMqtt, {
+            alwaysEmitImplicit: true,
+          })
+        : {
+            enabled: false,
+            brokerUrl: "",
+            username: "",
+            password: "",
+            discoveryPrefix: "homeassistant",
+            topicPrefix: "backrest",
+            qos: 0,
+            retain: true,
+          },
+      advancedHealth: config.advancedHealth
+        ? toJson(AdvancedHealthSchema, config.advancedHealth, {
+            alwaysEmitImplicit: true,
+          })
+        : { enabled: false, token: "", overdueGraceSeconds: "0" },
     };
   });
 
@@ -163,7 +185,6 @@ export const SettingsModal = () => {
     }
   };
 
-
   if (!config || !formData) return null;
 
   const updateField = (path: string[], value: any) => {
@@ -214,6 +235,16 @@ export const SettingsModal = () => {
         ignoreUnknownFields: false,
       });
       newConfig.instance = workingData.instance;
+      newConfig.homeAssistantMqtt = fromJson(
+        HomeAssistantMqttSchema,
+        workingData.homeAssistantMqtt,
+        { ignoreUnknownFields: false },
+      );
+      newConfig.advancedHealth = fromJson(
+        AdvancedHealthSchema,
+        workingData.advancedHealth,
+        { ignoreUnknownFields: false },
+      );
 
       if (!newConfig.auth?.users && !newConfig.auth?.disabled) {
         throw new Error(
@@ -244,6 +275,7 @@ export const SettingsModal = () => {
   const sections: SectionDef[] = [
     { id: "general", label: "General", icon: <FiSettings size={14} /> },
     { id: "auth", label: "Authentication", icon: <FiLock size={14} /> },
+    { id: "integrations", label: "Integrations", icon: <FiRadio size={14} /> },
     ...(isMultihostSyncEnabled
       ? [
           {
@@ -282,7 +314,9 @@ export const SettingsModal = () => {
               <Alert status="warning">
                 <Stack gap={1}>
                   <strong>{m.settings_initial_setup_title()}</strong>
-                  <Text fontSize="sm">{m.settings_initial_setup_message()}</Text>
+                  <Text fontSize="sm">
+                    {m.settings_initial_setup_message()}
+                  </Text>
                   <Text fontSize="xs" fontStyle="italic">
                     {m.settings_initial_setup_hint()}
                   </Text>
@@ -390,6 +424,143 @@ export const SettingsModal = () => {
         </SectionCard>
       </TwoPaneSection>
 
+      {/* Integrations Section */}
+      <TwoPaneSection id="integrations">
+        <SectionCard
+          icon={<FiRadio size={16} />}
+          title="Home Assistant MQTT"
+          description="Publish retained discovery and backup health sensors to Home Assistant."
+        >
+          <Stack gap={4}>
+            <ToggleField
+              checked={getField(["homeAssistantMqtt", "enabled"]) || false}
+              onChange={(v) => updateField(["homeAssistantMqtt", "enabled"], v)}
+              label="Enable MQTT integration"
+              hint="Connects to a standard MQTT 3.1.1 TCP broker and publishes Home Assistant discovery."
+            />
+            {getField(["homeAssistantMqtt", "enabled"]) && (
+              <>
+                <Field
+                  label="Broker URL"
+                  helperText="Use tcp://host:1883 or mqtt://host:1883."
+                  required
+                >
+                  <Input
+                    value={getField(["homeAssistantMqtt", "brokerUrl"]) || ""}
+                    onChange={(e) =>
+                      updateField(
+                        ["homeAssistantMqtt", "brokerUrl"],
+                        e.target.value,
+                      )
+                    }
+                    placeholder="tcp://homeassistant.local:1883"
+                  />
+                </Field>
+                <Field label="Username">
+                  <Input
+                    value={getField(["homeAssistantMqtt", "username"]) || ""}
+                    onChange={(e) =>
+                      updateField(
+                        ["homeAssistantMqtt", "username"],
+                        e.target.value,
+                      )
+                    }
+                  />
+                </Field>
+                <Field label="Password">
+                  <PasswordInput
+                    value={getField(["homeAssistantMqtt", "password"]) || ""}
+                    onChange={(e) =>
+                      updateField(
+                        ["homeAssistantMqtt", "password"],
+                        e.target.value,
+                      )
+                    }
+                  />
+                </Field>
+                <Field label="Discovery prefix">
+                  <Input
+                    value={
+                      getField(["homeAssistantMqtt", "discoveryPrefix"]) ||
+                      "homeassistant"
+                    }
+                    onChange={(e) =>
+                      updateField(
+                        ["homeAssistantMqtt", "discoveryPrefix"],
+                        e.target.value,
+                      )
+                    }
+                  />
+                </Field>
+                <Field label="Topic prefix">
+                  <Input
+                    value={
+                      getField(["homeAssistantMqtt", "topicPrefix"]) ||
+                      "backrest"
+                    }
+                    onChange={(e) =>
+                      updateField(
+                        ["homeAssistantMqtt", "topicPrefix"],
+                        e.target.value,
+                      )
+                    }
+                  />
+                </Field>
+              </>
+            )}
+          </Stack>
+        </SectionCard>
+
+        <SectionCard
+          icon={<FiActivity size={16} />}
+          title="Advanced Health Check"
+          description="Expose aggregate enabled-run health for Uptime Kuma."
+        >
+          <Stack gap={4}>
+            <ToggleField
+              checked={getField(["advancedHealth", "enabled"]) || false}
+              onChange={(v) => updateField(["advancedHealth", "enabled"], v)}
+              label="Enable advanced health endpoint"
+              hint="Returns HTTP 503 when an enabled schedule has failed or is overdue."
+            />
+            {getField(["advancedHealth", "enabled"]) && (
+              <>
+                <Field label="Access token" required>
+                  <PasswordInput
+                    value={getField(["advancedHealth", "token"]) || ""}
+                    onChange={(e) =>
+                      updateField(["advancedHealth", "token"], e.target.value)
+                    }
+                  />
+                </Field>
+                <Field
+                  label="Overdue grace period (seconds)"
+                  helperText="Use 0 for the schedule-based default (25%, minimum 1 hour, maximum 24 hours)."
+                >
+                  <Input
+                    type="number"
+                    min={0}
+                    value={
+                      getField(["advancedHealth", "overdueGraceSeconds"]) || "0"
+                    }
+                    onChange={(e) =>
+                      updateField(
+                        ["advancedHealth", "overdueGraceSeconds"],
+                        e.target.value,
+                      )
+                    }
+                  />
+                </Field>
+                <Text fontSize="sm" color="fg.muted">
+                  Monitor <code>/health/advanced?token=&lt;token&gt;</code> in
+                  Uptime Kuma.
+                </Text>
+              </>
+            )}
+          </Stack>
+        </SectionCard>
+      </TwoPaneSection>
+
       {/* Multihost Section */}
       {isMultihostSyncEnabled && (
         <TwoPaneSection id="multihost">
@@ -451,20 +622,18 @@ export const SettingsModal = () => {
             description="Tokens that can be shared with other Backrest instances to simplify peering."
           >
             <Stack gap={3} width="full">
-              {(config.multihost?.pairingTokens || []).map(
-                (token, index) => (
-                  <PairingTokenItem
-                    key={index}
-                    token={token}
-                    isNew={index >= initialTokenCount}
-                    generatedTokenString={
-                      index >= initialTokenCount ? generatedToken : undefined
-                    }
-                    config={config}
-                    onRemove={() => handleRemovePairingToken(index)}
-                  />
-                ),
-              )}
+              {(config.multihost?.pairingTokens || []).map((token, index) => (
+                <PairingTokenItem
+                  key={index}
+                  token={token}
+                  isNew={index >= initialTokenCount}
+                  generatedTokenString={
+                    index >= initialTokenCount ? generatedToken : undefined
+                  }
+                  config={config}
+                  onRemove={() => handleRemovePairingToken(index)}
+                />
+              ))}
 
               {showGenerateForm && (
                 <Box p={4} borderWidth="1px" borderRadius="md">
@@ -481,9 +650,7 @@ export const SettingsModal = () => {
                       <SelectRoot
                         collection={ttlOptions}
                         value={[tokenTtl]}
-                        onValueChange={(e: any) =>
-                          setTokenTtl(e.value[0])
-                        }
+                        onValueChange={(e: any) => setTokenTtl(e.value[0])}
                       >
                         {/* @ts-ignore */}
                         <SelectTrigger>
@@ -675,12 +842,7 @@ const PairingTokenItem = ({
 
 // --- Known Hosts List (with integrated pairing) ---
 
-const KnownHostsList = ({
-  items,
-  onUpdate,
-  peerStates,
-  config,
-}: any) => {
+const KnownHostsList = ({ items, onUpdate, peerStates, config }: any) => {
   const [showAddForm, setShowAddForm] = useState(false);
   const [pairToken, setPairToken] = useState("");
   const [pairInstanceUrl, setPairInstanceUrl] = useState("");
@@ -794,7 +956,7 @@ const KnownHostsList = ({
               <Input
                 value={pairToken}
                 onChange={(e) => setPairToken(e.target.value)}
-                placeholder='<keyid>:<secret>#<instanceid>'
+                placeholder="<keyid>:<secret>#<instanceid>"
                 width="full"
               />
             </Field>
@@ -922,7 +1084,13 @@ const PeerFormListItem = ({
               placeholder={m.settings_peer_key_id_placeholder()}
             />
           </Field>
-          <Flex gap={1} align="center" alignSelf="flex-start" mt={1} flexShrink={0}>
+          <Flex
+            gap={1}
+            align="center"
+            alignSelf="flex-start"
+            mt={1}
+            flexShrink={0}
+          >
             {peerState && (
               <PeerStateConnectionStatusIcon peerState={peerState} />
             )}
@@ -958,7 +1126,12 @@ const PeerFormListItem = ({
   );
 };
 
-const PeerPermissionsTile = ({ permissions, onUpdate, config, peerType }: any) => {
+const PeerPermissionsTile = ({
+  permissions,
+  onUpdate,
+  config,
+  peerType,
+}: any) => {
   const isAuthorizedClient = peerType === "authorizedClient";
 
   const repoOptions = createListCollection({
@@ -1001,7 +1174,9 @@ const PeerPermissionsTile = ({ permissions, onUpdate, config, peerType }: any) =
           value: "PERMISSION_RECEIVE_SHARED_REPOS",
         },
       ];
-  const permissionTypeOptions = createListCollection({ items: permissionTypeItems });
+  const permissionTypeOptions = createListCollection({
+    items: permissionTypeItems,
+  });
 
   // Hide the scope picker when scopes are meaningless for this direction:
   //   - On a known host, RECEIVE_SHARED_REPOS is evaluated scope-lessly by the

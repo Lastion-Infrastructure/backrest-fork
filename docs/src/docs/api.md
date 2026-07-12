@@ -47,3 +47,8 @@ For details on the structure of operations returned see the [operations.proto](h
 ::: warning
 The structure of the operation history is subject to change over time. Different fields may be added or removed in future versions.
 :::
+
+
+### Advanced Health API
+
+Configure the optional endpoint under **Settings > Integrations**, then monitor `GET /health/advanced?token=YOUR_TOKEN`. It returns HTTP `200` for healthy enabled schedules and HTTP `503` for failed or overdue runs. See [Monitoring Integrations](./integrations.md) for details.

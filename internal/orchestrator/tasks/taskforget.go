@@ -104,6 +104,9 @@ func (t *ScheduledForgetTask) Next(now time.Time, runner TaskRunner) (ScheduledT
 	if err != nil {
 		return ScheduledTask{}, fmt.Errorf("get repo %v: %w", t.RepoID(), err)
 	}
+	if repoProto.GetDisabled() {
+		return NeverScheduledTask, nil
+	}
 
 	if repoProto.GetForgetPolicy().GetSchedule() == nil {
 		return NeverScheduledTask, nil

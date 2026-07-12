@@ -60,6 +60,28 @@ func NewBackrestHandler(config config.ConfigStore, peerStateManager syncapi.Peer
 	return s
 }
 
+func errRepoDisabled(repoID string) error {
+	return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("repo %q is disabled", repoID))
+}
+
+func errPlanDisabled(planID string) error {
+	return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("plan %q is disabled", planID))
+}
+
+func ensureRepoEnabled(repo *v1.Repo) error {
+	if repo.GetDisabled() {
+		return errRepoDisabled(repo.GetId())
+	}
+	return nil
+}
+
+func ensurePlanEnabled(plan *v1.Plan) error {
+	if plan.GetDisabled() {
+		return errPlanDisabled(plan.GetId())
+	}
+	return nil
+}
+
 // GetConfig implements GET /v1/config
 func (s *BackrestHandler) GetConfig(ctx context.Context, req *connect.Request[emptypb.Empty]) (*connect.Response[v1.Config], error) {
 	c, err := s.config.Get()
@@ -479,6 +501,9 @@ func (s *BackrestHandler) IndexSnapshots(ctx context.Context, req *connect.Reque
 	if err != nil {
 		return nil, fmt.Errorf("failed to get repo %q: %w", req.Msg.Value, err)
 	}
+	if err := ensureRepoEnabled(repo); err != nil {
+		return nil, err
+	}
 
 	// Schedule the indexing task
 	if err := s.orchestrator.ScheduleTask(tasks.NewOneoffIndexSnapshotsTask(repo, time.Now()), tasks.TaskPriorityInteractive+tasks.TaskPriorityIndexSnapshots); err != nil {
@@ -493,8 +518,14 @@ func (s *BackrestHandler) Backup(ctx context.Context, req *connect.Request[v1.Ba
 	if err != nil {
 		return nil, err
 	}
+	if err := ensurePlanEnabled(plan); err != nil {
+		return nil, err
+	}
 	repo, err := s.orchestrator.GetRepo(plan.Repo)
 	if err != nil {
+		return nil, err
+	}
+	if err := ensureRepoEnabled(repo); err != nil {
 		return nil, err
 	}
 	wait := make(chan struct{})
@@ -516,8 +547,18 @@ func (s *BackrestHandler) Forget(ctx context.Context, req *connect.Request[v1.Fo
 	if err != nil {
 		return nil, err
 	}
+	if err := ensureRepoEnabled(repo); err != nil {
+		return nil, err
+	}
 
 	if req.Msg.SnapshotId != "" && req.Msg.PlanId != "" && req.Msg.RepoId != "" {
+		plan, err := s.orchestrator.GetPlan(req.Msg.PlanId)
+		if err != nil {
+			return nil, err
+		}
+		if err := ensurePlanEnabled(plan); err != nil {
+			return nil, err
+		}
 		wait := make(chan struct{})
 		if err := s.orchestrator.ScheduleTask(
 			tasks.NewOneoffForgetSnapshotTask(repo, req.Msg.PlanId, 0, at, req.Msg.SnapshotId),
@@ -529,6 +570,13 @@ func (s *BackrestHandler) Forget(ctx context.Context, req *connect.Request[v1.Fo
 		}
 		<-wait
 	} else if req.Msg.RepoId != "" && req.Msg.PlanId != "" {
+		plan, err := s.orchestrator.GetPlan(req.Msg.PlanId)
+		if err != nil {
+			return nil, err
+		}
+		if err := ensurePlanEnabled(plan); err != nil {
+			return nil, err
+		}
 		wait := make(chan struct{})
 		if err := s.orchestrator.ScheduleTask(
 			tasks.NewOneoffForgetTask(repo, req.Msg.PlanId, 0, at),
@@ -553,6 +601,9 @@ func (s BackrestHandler) DoRepoTask(ctx context.Context, req *connect.Request[v1
 
 	repo, err := s.orchestrator.GetRepo(req.Msg.RepoId)
 	if err != nil {
+		return nil, err
+	}
+	if err := ensureRepoEnabled(repo); err != nil {
 		return nil, err
 	}
 
@@ -621,6 +672,18 @@ func (s *BackrestHandler) Restore(ctx context.Context, req *connect.Request[v1.R
 	if err != nil {
 		return nil, err
 	}
+	if err := ensureRepoEnabled(repo); err != nil {
+		return nil, err
+	}
+	if req.Msg.PlanId != "" {
+		plan, err := s.orchestrator.GetPlan(req.Msg.PlanId)
+		if err != nil {
+			return nil, err
+		}
+		if err := ensurePlanEnabled(plan); err != nil {
+			return nil, err
+		}
+	}
 
 	at := time.Now()
 	if err := s.orchestrator.ScheduleTask(tasks.NewOneoffRestoreTask(repo, req.Msg.PlanId, 0 /* flowID */, at, req.Msg.SnapshotId, req.Msg.Path, req.Msg.Target), tasks.TaskPriorityInteractive+tasks.TaskPriorityDefault); err != nil {
@@ -638,6 +701,9 @@ func (s *BackrestHandler) RunCommand(ctx context.Context, req *connect.Request[v
 	repo := config.FindRepo(cfg, req.Msg.RepoId)
 	if repo == nil {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("repo %q not found", req.Msg.RepoId))
+	}
+	if err := ensureRepoEnabled(repo); err != nil {
+		return nil, err
 	}
 
 	// group commands within the last 24 hours (or 256 operations) into the same flow ID

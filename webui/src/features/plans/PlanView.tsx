@@ -1,7 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { Plan } from "../../../gen/ts/v1/config_pb";
+import { ConfigSchema, Plan } from "../../../gen/ts/v1/config_pb";
 import { Button } from "../../components/ui/button";
-import { Flex, Heading, Text, Box, Group, IconButton } from "@chakra-ui/react";
+import {
+  Flex,
+  Heading,
+  Text,
+  Box,
+  Group,
+  IconButton,
+  Badge,
+} from "@chakra-ui/react";
 import { FiChevronDown } from "react-icons/fi";
 import {
   Tabs,
@@ -29,16 +37,29 @@ import {
 } from "../../../gen/ts/v1/service_pb";
 import { SpinButton } from "../../components/common/SpinButton";
 import { useShowModal } from "../../components/common/ModalManager";
-import { create } from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
 import { useConfig } from "../../app/provider";
 import { OperationListView } from "../operations/OperationListView";
 import { OperationTreeView } from "../operations/OperationTreeView";
 import * as m from "../../paraglide/messages";
 
 export const PlanView = ({ plan }: React.PropsWithChildren<{ plan: Plan }>) => {
-  const [config, _] = useConfig();
+  const [config, setConfig] = useConfig();
   const showModal = useShowModal();
   const repo = config?.repos.find((r) => r.id === plan.repo);
+  const disabled = plan.disabled || !!repo?.disabled;
+
+  const handleToggleDisabled = async () => {
+    if (!config) return;
+    const configCopy = clone(ConfigSchema, config);
+    const target = configCopy.plans.find(
+      (candidate) => candidate.id === plan.id,
+    );
+    if (!target) throw new Error("plan " + plan.id + " not found");
+    target.disabled = !target.disabled;
+    setConfig(await backrestService.setConfig(configCopy));
+    alerts.success(target.disabled ? "Plan disabled." : "Plan enabled.");
+  };
 
   const handleBackupNow = async () => {
     try {
@@ -108,10 +129,25 @@ export const PlanView = ({ plan }: React.PropsWithChildren<{ plan: Plan }>) => {
     <Box>
       <Flex gap={4} align="center" wrap="wrap" mb={4}>
         <Heading size="xl">{plan.id}</Heading>
+        {disabled && (
+          <Badge colorPalette="orange" variant="solid">
+            {repo.disabled && !plan.disabled
+              ? "Disabled by repository"
+              : "Disabled"}
+          </Badge>
+        )}
         <Box flex="1" />
 
+        <SpinButton type="default" onClickAsync={handleToggleDisabled}>
+          {plan.disabled ? "Enable plan" : "Disable plan"}
+        </SpinButton>
+
         <Group attached>
-          <SpinButton type="primary" onClickAsync={handleBackupNow}>
+          <SpinButton
+            type="primary"
+            onClickAsync={handleBackupNow}
+            disabled={disabled}
+          >
             {m.plan_button_backup()}
           </SpinButton>
           <MenuRoot>
@@ -125,11 +161,16 @@ export const PlanView = ({ plan }: React.PropsWithChildren<{ plan: Plan }>) => {
               </IconButton>
             </MenuTrigger>
             <MenuContent>
-              <MenuItem value="dry-run-backup" onClick={handleDryRunBackup}>
+              <MenuItem
+                value="dry-run-backup"
+                onClick={handleDryRunBackup}
+                disabled={disabled}
+              >
                 {m.op_type_dry_run_backup()}
               </MenuItem>
               <MenuItem
                 value="run-command"
+                disabled={disabled}
                 onClick={async () => {
                   const { RunCommandModal } =
                     await import("../operations/RunCommandModal");
@@ -138,7 +179,11 @@ export const PlanView = ({ plan }: React.PropsWithChildren<{ plan: Plan }>) => {
               >
                 {m.repo_button_run_command()}
               </MenuItem>
-              <MenuItem value="unlock" onClick={handleUnlockNow}>
+              <MenuItem
+                value="unlock"
+                onClick={handleUnlockNow}
+                disabled={disabled}
+              >
                 {m.repo_button_unlock()}
               </MenuItem>
               <MenuItem value="clear-history" onClick={handleClearErrorHistory}>

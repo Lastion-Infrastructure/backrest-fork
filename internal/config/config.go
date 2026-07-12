@@ -167,6 +167,12 @@ func NewDefaultConfig() *v1.Config {
 		Auth: &v1.Auth{
 			Disabled: true,
 		},
+		HomeAssistantMqtt: &v1.HomeAssistantMqtt{
+			DiscoveryPrefix: "homeassistant",
+			TopicPrefix:     "backrest",
+			Retain:          true,
+		},
+		AdvancedHealth: &v1.AdvancedHealth{},
 	}
 	_, err := PopulateRequiredFields(cfg)
 	if err != nil {
@@ -186,6 +192,26 @@ func PopulateRequiredFields(config *v1.Config) (mutated bool, err error) {
 			return false, fmt.Errorf("generate private key: %w", err)
 		}
 		config.GetMultihost().Identity = identity
+		mutated = true
+	}
+	if config.GetHomeAssistantMqtt() == nil {
+		config.HomeAssistantMqtt = &v1.HomeAssistantMqtt{}
+		mutated = true
+	}
+	if config.GetHomeAssistantMqtt().GetDiscoveryPrefix() == "" {
+		config.HomeAssistantMqtt.DiscoveryPrefix = "homeassistant"
+		mutated = true
+	}
+	if config.GetHomeAssistantMqtt().GetTopicPrefix() == "" {
+		config.HomeAssistantMqtt.TopicPrefix = "backrest"
+		mutated = true
+	}
+	if !config.GetHomeAssistantMqtt().GetRetain() {
+		config.HomeAssistantMqtt.Retain = true
+		mutated = true
+	}
+	if config.GetAdvancedHealth() == nil {
+		config.AdvancedHealth = &v1.AdvancedHealth{}
 		mutated = true
 	}
 	return

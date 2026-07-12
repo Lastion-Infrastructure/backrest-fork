@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -17,6 +19,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	v1 "github.com/garethgeorge/backrest/gen/go/v1"
 	"github.com/garethgeorge/backrest/gen/go/v1/v1connect"
@@ -26,9 +29,11 @@ import (
 	"github.com/garethgeorge/backrest/internal/auth"
 	"github.com/garethgeorge/backrest/internal/config"
 	"github.com/garethgeorge/backrest/internal/env"
+	"github.com/garethgeorge/backrest/internal/health"
 	"github.com/garethgeorge/backrest/internal/kvstore"
 	"github.com/garethgeorge/backrest/internal/logstore"
 	"github.com/garethgeorge/backrest/internal/metric"
+	"github.com/garethgeorge/backrest/internal/mqttstatus"
 	"github.com/garethgeorge/backrest/internal/oplog"
 	"github.com/garethgeorge/backrest/internal/oplog/sqlitestore"
 	"github.com/garethgeorge/backrest/internal/orchestrator"
@@ -116,10 +121,11 @@ func runApp() {
 	}
 	syncMgr := syncapi.NewSyncManager(configMgr, opLog, orch, peerStateManager)
 	authenticator := newAuthenticator(configMgr)
+	mqttService := mqttstatus.New(configMgr, opLog)
 
 	// Start background services
 	var wg sync.WaitGroup
-	wg.Add(2)
+	wg.Add(3)
 	go func() {
 		defer wg.Done()
 		orch.Run(ctx)
@@ -127,6 +133,10 @@ func runApp() {
 	go func() {
 		defer wg.Done()
 		syncMgr.RunSync(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		mqttService.Run(ctx)
 	}()
 
 	// Setup and start HTTP server
@@ -235,7 +245,8 @@ func newServer(
 	downloadHandler := api.NewDownloadHandler(opLog, orch)
 
 	// Routing
-	rootMux := newRootMux(apiBackrestHandler, apiAuthenticationHandler, syncHandler, syncStateHandler, downloadHandler, authenticator)
+	healthHandler := newAdvancedHealthHandler(configMgr, opLog)
+	rootMux := newRootMux(apiBackrestHandler, apiAuthenticationHandler, syncHandler, syncStateHandler, downloadHandler, healthHandler, authenticator)
 
 	var handler http.Handler = rootMux
 	if version == "unknown" { // dev build, enable CORS for local development
@@ -254,6 +265,7 @@ func newRootMux(
 	syncHandler v1syncconnect.BackrestSyncServiceHandler,
 	syncStateHandler v1syncconnect.BackrestSyncStateServiceHandler,
 	downloadHandler http.Handler,
+	healthHandler http.Handler,
 	authenticator *auth.Authenticator,
 ) *http.ServeMux {
 	// Authenticated routes
@@ -271,6 +283,7 @@ func newRootMux(
 	syncPath, syncHandlerUnauthed := v1syncconnect.NewBackrestSyncServiceHandler(syncHandler)
 	unauthedMux.Handle(syncPath, syncHandlerUnauthed)
 	unauthedMux.Handle("/download/", http.StripPrefix("/download", downloadHandler))
+	unauthedMux.Handle("/health/advanced", healthHandler)
 
 	// Root mux to dispatch to authenticated or unauthenticated handlers
 	rootMux := http.NewServeMux()
@@ -296,6 +309,34 @@ func newRootMux(
 	}))
 
 	return rootMux
+}
+
+func newAdvancedHealthHandler(configMgr config.ConfigStore, opLog *oplog.OpLog) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cfg, err := configMgr.Get()
+		if err != nil {
+			http.Error(w, "failed to load config", http.StatusInternalServerError)
+			return
+		}
+		healthCfg := cfg.GetAdvancedHealth()
+		if healthCfg == nil || !healthCfg.GetEnabled() {
+			http.Error(w, "advanced health is disabled", http.StatusNotFound)
+			return
+		}
+		if subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("token")), []byte(healthCfg.GetToken())) != 1 {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+
+		report := health.Evaluate(cfg, opLog, time.Now())
+		w.Header().Set("Content-Type", "application/json")
+		if report.Status == "unhealthy" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+		if err := json.NewEncoder(w).Encode(report); err != nil {
+			zap.L().Warn("failed to write advanced health response", zap.Error(err))
+		}
+	})
 }
 
 func newCorsMiddleware(h http.Handler) http.Handler {

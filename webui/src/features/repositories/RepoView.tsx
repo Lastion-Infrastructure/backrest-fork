@@ -1,7 +1,7 @@
 import React, { Suspense, useContext, useEffect, useState } from "react";
-import { Repo } from "../../../gen/ts/v1/config_pb";
+import { ConfigSchema, Repo } from "../../../gen/ts/v1/config_pb";
 import { Button } from "../../components/ui/button";
-import { Flex, Heading, Box, Group, IconButton } from "@chakra-ui/react";
+import { Flex, Heading, Box, Group, IconButton, Badge } from "@chakra-ui/react";
 import { FiChevronDown } from "react-icons/fi";
 import {
   Tabs,
@@ -34,7 +34,7 @@ import { SpinButton } from "../../components/common/SpinButton";
 import { useConfig } from "../../app/provider";
 import { formatErrorAlert, alerts } from "../../components/common/Alerts";
 import { useShowModal } from "../../components/common/ModalManager";
-import { create } from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
 import { RepoProps } from "../../state/peerStates";
 import * as m from "../../paraglide/messages";
 
@@ -43,8 +43,22 @@ const StatsPanel = React.lazy(() => import("../dashboard/StatsPanel"));
 export const RepoView = ({
   repo,
 }: React.PropsWithChildren<{ repo: RepoProps }>) => {
-  const [config, _] = useConfig();
+  const [config, setConfig] = useConfig();
   const showModal = useShowModal();
+
+  const handleToggleDisabled = async () => {
+    if (!config) return;
+    const configCopy = clone(ConfigSchema, config);
+    const target = configCopy.repos.find(
+      (candidate) => candidate.id === repo.id,
+    );
+    if (!target) throw new Error("repo " + repo.id + " not found");
+    target.disabled = !target.disabled;
+    setConfig(await backrestService.setConfig(configCopy));
+    alerts.success(
+      target.disabled ? "Repository disabled." : "Repository enabled.",
+    );
+  };
 
   // Task handlers
   const handleIndexNow = async () => {
@@ -145,10 +159,27 @@ export const RepoView = ({
     <Box>
       <Flex gap={4} align="center" wrap="wrap" mb={4}>
         <Heading size="xl">{repo.id}</Heading>
+        {repo.disabled && (
+          <Badge colorPalette="orange" variant="solid">
+            Disabled
+          </Badge>
+        )}
         <Box flex="1" />
 
+        <SpinButton
+          type="default"
+          onClickAsync={handleToggleDisabled}
+          disabled={!!repo.originInstanceId}
+        >
+          {repo.disabled ? "Enable repository" : "Disable repository"}
+        </SpinButton>
+
         <Group attached>
-          <SpinButton type="primary" onClickAsync={handleIndexNow}>
+          <SpinButton
+            type="primary"
+            onClickAsync={handleIndexNow}
+            disabled={repo.disabled}
+          >
             {m.repo_button_index()}
           </SpinButton>
           <MenuRoot>
@@ -164,6 +195,7 @@ export const RepoView = ({
             <MenuContent>
               <MenuItem
                 value="run-command"
+                disabled={repo.disabled}
                 onClick={async () => {
                   const { RunCommandModal } =
                     await import("../operations/RunCommandModal");
@@ -172,21 +204,41 @@ export const RepoView = ({
               >
                 {m.repo_button_run_command()}
               </MenuItem>
-              <MenuItem value="unlock" onClick={handleUnlockNow}>
+              <MenuItem
+                value="unlock"
+                onClick={handleUnlockNow}
+                disabled={repo.disabled}
+              >
                 {m.repo_button_unlock()}
               </MenuItem>
-              <MenuItem value="prune" onClick={handlePruneNow}>
+              <MenuItem
+                value="prune"
+                onClick={handlePruneNow}
+                disabled={repo.disabled}
+              >
                 {m.repo_button_prune()}
               </MenuItem>
               {repoInConfig.forgetPolicy && (
-                <MenuItem value="forget" onClick={handleForgetNow}>
+                <MenuItem
+                  value="forget"
+                  onClick={handleForgetNow}
+                  disabled={repo.disabled}
+                >
                   {m.repo_button_forget()}
                 </MenuItem>
               )}
-              <MenuItem value="check" onClick={handleCheckNow}>
+              <MenuItem
+                value="check"
+                onClick={handleCheckNow}
+                disabled={repo.disabled}
+              >
                 {m.repo_button_check()}
               </MenuItem>
-              <MenuItem value="stats" onClick={handleStatsNow}>
+              <MenuItem
+                value="stats"
+                onClick={handleStatsNow}
+                disabled={repo.disabled}
+              >
                 {m.repo_button_stats()}
               </MenuItem>
             </MenuContent>

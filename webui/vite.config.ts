@@ -17,7 +17,12 @@ export default defineConfig(({ mode }) => {
       }),
       react(),
       tsconfigPaths(),
-      viteCompression({ algorithm: 'gzip', ext: '.gz', deleteOriginFile: true }),
+      viteCompression({
+        algorithm: 'gzip',
+        ext: '.gz',
+        deleteOriginFile: true,
+        threshold: 0,
+      }),
       // viteCompression({ algorithm: 'brotliCompress', ext: '.br' }),
       // visualizer({
       //   open: false,
@@ -34,7 +39,8 @@ export default defineConfig(({ mode }) => {
         output: {
           manualChunks(id) {
             if (!id.includes('node_modules')) return;
-            if (id.includes('/recharts/') || id.includes('/d3-') || id.includes('/victory-vendor/')) return 'vendor-recharts';
+            if (id.includes('/recharts/') || id.includes('/d3-') || id.includes('/victory-vendor/'))
+              return 'vendor-recharts';
           },
         },
       },

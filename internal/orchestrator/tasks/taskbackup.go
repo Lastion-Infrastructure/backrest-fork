@@ -75,6 +75,9 @@ func (t *BackupTask) Next(now time.Time, runner TaskRunner) (ScheduledTask, erro
 	if err != nil {
 		return NeverScheduledTask, err
 	}
+	if plan.GetDisabled() || t.Repo().GetDisabled() {
+		return NeverScheduledTask, nil
+	}
 
 	if plan.Schedule == nil {
 		return NeverScheduledTask, nil

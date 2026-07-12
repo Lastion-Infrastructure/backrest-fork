@@ -22,6 +22,25 @@ message Config {
   repeated Plan plans = 4 [json_name="plans"];
   Auth auth = 5 [json_name="auth"];
   Multihost multihost = 7 [json_name="sync"];
+  HomeAssistantMqtt home_assistant_mqtt = 8 [json_name="homeAssistantMqtt"];
+  AdvancedHealth advanced_health = 9 [json_name="advancedHealth"];
+}
+
+message HomeAssistantMqtt {
+  bool enabled = 1 [json_name="enabled"];
+  string broker_url = 2 [json_name="brokerUrl"]; // e.g. tcp://localhost:1883
+  string username = 3 [json_name="username"];
+  string password = 4 [json_name="password"];
+  string discovery_prefix = 5 [json_name="discoveryPrefix"]; // defaults to homeassistant
+  string topic_prefix = 6 [json_name="topicPrefix"]; // defaults to backrest
+  int32 qos = 7 [json_name="qos"];
+  bool retain = 8 [json_name="retain"];
+}
+
+message AdvancedHealth {
+  bool enabled = 1 [json_name="enabled"];
+  string token = 2 [json_name="token"];
+  int64 overdue_grace_seconds = 3 [json_name="overdueGraceSeconds"];
 }
 
 message Multihost {
@@ -114,6 +133,7 @@ message Repo {
   bool shared = 13 [json_name="shared"]; // if true, this repo is pushed to all authorized clients with read-config permission
   string origin_instance_id = 14 [json_name="originInstanceId"]; // set when this repo was pushed from a remote instance; marks it as non-editable
   ForgetPolicy forget_policy = 15 [json_name="forgetPolicy"]; // optional repo-level forget policy. If set, overrides per-plan retention policies.
+  bool disabled = 16 [json_name="disabled"]; // if true, scheduled and manual operations for this repo are disabled.
 }
 
 message Plan {
@@ -127,6 +147,7 @@ message Plan {
   repeated Hook hooks = 8 [json_name="hooks"]; // hooks to run on events for this plan.
   repeated string backup_flags = 10 [json_name="backup_flags"]; // extra flags to set when running a backup command.
   bool skip_if_unchanged = 13 [json_name="skipIfUnchanged"]; // skip the backup if no changes are detected.
+  bool disabled = 14 [json_name="disabled"]; // if true, scheduled and manual operations for this plan are disabled.
   reserved 3, 6, 11; // deprecated
 }
 

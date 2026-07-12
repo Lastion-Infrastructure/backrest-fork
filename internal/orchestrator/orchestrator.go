@@ -275,10 +275,16 @@ func (o *Orchestrator) ScheduleDefaultTasks(config *v1.Config) error {
 	}
 
 	for _, plan := range config.Plans {
+		if plan.GetDisabled() {
+			continue
+		}
 		// Schedule a backup task for the plan
 		repo := repoByID[plan.Repo]
 		if repo == nil {
 			return fmt.Errorf("repo %q not found for plan %q", plan.Repo, plan.Id)
+		}
+		if repo.GetDisabled() {
+			continue
 		}
 
 		t := tasks.NewScheduledBackupTask(repo, plan)
@@ -288,6 +294,9 @@ func (o *Orchestrator) ScheduleDefaultTasks(config *v1.Config) error {
 	}
 
 	for _, repo := range config.Repos {
+		if repo.GetDisabled() {
+			continue
+		}
 		// Skip repos managed by a remote instance; the remote instance's
 		// orchestrator owns prune/check scheduling for those.
 		if repo.GetOriginInstanceId() != "" {

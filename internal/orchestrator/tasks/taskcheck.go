@@ -48,6 +48,9 @@ func (t *CheckTask) Next(now time.Time, runner TaskRunner) (ScheduledTask, error
 	if err != nil {
 		return ScheduledTask{}, fmt.Errorf("get repo %v: %w", t.RepoID(), err)
 	}
+	if repo.GetDisabled() {
+		return NeverScheduledTask, nil
+	}
 
 	if repo.CheckPolicy.GetSchedule() == nil {
 		return NeverScheduledTask, nil

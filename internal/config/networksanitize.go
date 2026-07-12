@@ -26,6 +26,13 @@ func SanitizeForNetwork(config *v1.Config) *v1.Config {
 		}
 	}
 
+	if clone.HomeAssistantMqtt != nil && clone.GetHomeAssistantMqtt().GetPassword() != "" {
+		clone.HomeAssistantMqtt.Password = "********"
+	}
+	if clone.AdvancedHealth != nil && clone.GetAdvancedHealth().GetToken() != "" {
+		clone.AdvancedHealth.Token = "********"
+	}
+
 	return clone
 }
 
@@ -53,6 +60,13 @@ func RehydrateNetworkSanitizedConfig(sanitized *v1.Config, full *v1.Config) *v1.
 				sanitizedUsers[i] = proto.Clone(fullUsers[index]).(*v1.User)
 			}
 		}
+	}
+
+	if clone.HomeAssistantMqtt != nil && clone.GetHomeAssistantMqtt().GetPassword() == "********" && full.GetHomeAssistantMqtt().GetPassword() != "" {
+		clone.HomeAssistantMqtt.Password = full.GetHomeAssistantMqtt().GetPassword()
+	}
+	if clone.AdvancedHealth != nil && clone.GetAdvancedHealth().GetToken() == "********" && full.GetAdvancedHealth().GetToken() != "" {
+		clone.AdvancedHealth.Token = full.GetAdvancedHealth().GetToken()
 	}
 
 	return clone

@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -75,7 +76,51 @@ func ValidateConfig(c *v1.Config) error {
 		err = multierror.Append(err, fmt.Errorf("multihost: %w", e))
 	}
 
+	if e := validateHomeAssistantMqtt(c.GetHomeAssistantMqtt()); e != nil {
+		err = multierror.Append(err, fmt.Errorf("home assistant mqtt: %w", e))
+	}
+
+	if e := validateAdvancedHealth(c.GetAdvancedHealth()); e != nil {
+		err = multierror.Append(err, fmt.Errorf("advanced health: %w", e))
+	}
+
 	return err
+}
+
+func validateHomeAssistantMqtt(mqtt *v1.HomeAssistantMqtt) error {
+	if mqtt == nil || !mqtt.GetEnabled() {
+		return nil
+	}
+	if mqtt.GetBrokerUrl() == "" {
+		return errors.New("broker url is required when enabled")
+	}
+	u, err := url.Parse(mqtt.GetBrokerUrl())
+	if err != nil {
+		return fmt.Errorf("invalid broker url: %w", err)
+	}
+	if u.Scheme != "tcp" && u.Scheme != "mqtt" {
+		return fmt.Errorf("unsupported broker url scheme %q, expected tcp:// or mqtt://", u.Scheme)
+	}
+	if u.Host == "" {
+		return errors.New("broker url host is required")
+	}
+	if mqtt.GetQos() != 0 {
+		return errors.New("only qos 0 is currently supported")
+	}
+	return nil
+}
+
+func validateAdvancedHealth(health *v1.AdvancedHealth) error {
+	if health == nil || !health.GetEnabled() {
+		return nil
+	}
+	if health.GetToken() == "" {
+		return errors.New("token is required when enabled")
+	}
+	if health.GetOverdueGraceSeconds() < 0 {
+		return errors.New("overdue grace seconds cannot be negative")
+	}
+	return nil
 }
 
 func validateRepo(repo *v1.Repo) error {
