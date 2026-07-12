@@ -204,6 +204,44 @@ func publishSnapshot(c *client, cfg *v1.Config, log *oplog.OpLog) error {
 			return err
 		}
 	}
+
+	instanceMetrics := backupMetrics{}
+	for _, plan := range cfg.GetPlans() {
+		metrics, err := collectBackupMetrics(log, cfg.GetInstance(), plan.GetId(), time.Now())
+		if err != nil {
+			return fmt.Errorf("collect metrics for plan %q: %w", plan.GetId(), err)
+		}
+		instanceMetrics.add(metrics)
+		if err := publishPlanMetrics(c, discoveryPrefix, topicPrefix, deviceID, plan.GetId(), metrics, qos, retain); err != nil {
+			return err
+		}
+	}
+	return publishInstanceMetrics(c, discoveryPrefix, topicPrefix, deviceID, instanceMetrics, qos, retain)
+}
+
+func publishPlanMetrics(c *client, discoveryPrefix, topicPrefix, deviceID, planID string, metrics backupMetrics, qos byte, retain bool) error {
+	for metric, value := range latestMetricValues(metrics) {
+		metadata := metricMetadata(metric)
+		if err := publishMetric(c, discoveryPrefix, topicPrefix, deviceID, "plan", planID, "Plan "+planID+" "+metadata.Name, metric, value, metadata, qos, retain); err != nil {
+			return err
+		}
+	}
+	for metric, value := range rollingMetricValues(metrics) {
+		metadata := metricMetadata(metric)
+		if err := publishMetric(c, discoveryPrefix, topicPrefix, deviceID, "plan", planID, "Plan "+planID+" "+metadata.Name, metric, value, metadata, qos, retain); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func publishInstanceMetrics(c *client, discoveryPrefix, topicPrefix, deviceID string, metrics backupMetrics, qos byte, retain bool) error {
+	for metric, value := range rollingMetricValues(metrics) {
+		metadata := metricMetadata(metric)
+		if err := publishMetric(c, discoveryPrefix, topicPrefix, deviceID, "instance", deviceID, "Backrest "+metadata.Name, metric, value, metadata, qos, retain); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -244,6 +282,80 @@ func publishEntity(c *client, discoveryPrefix, topicPrefix, deviceID, typ, id, n
 		return err
 	}
 	return c.Publish(stateTopic, []byte(state), qos, retain)
+}
+
+type metricMeta struct {
+	Name        string
+	Unit        string
+	DeviceClass string
+	StateClass  string
+}
+
+func metricMetadata(metric string) metricMeta {
+	switch metric {
+	case "last_backup_completed":
+		return metricMeta{Name: "Last backup completed", DeviceClass: "timestamp"}
+	case "last_backup_duration_seconds":
+		return metricMeta{Name: "Last backup duration", Unit: "s", DeviceClass: "duration", StateClass: "measurement"}
+	case "last_backup_bytes_scanned":
+		return metricMeta{Name: "Last backup bytes scanned", Unit: "B", DeviceClass: "data_size", StateClass: "measurement"}
+	case "last_backup_bytes_added":
+		return metricMeta{Name: "Last backup bytes added", Unit: "B", DeviceClass: "data_size", StateClass: "measurement"}
+	case "last_backup_file_warnings":
+		return metricMeta{Name: "Last backup file warnings"}
+	case "bytes_scanned_30d":
+		return metricMeta{Name: "Bytes scanned (30 days)", Unit: "B", DeviceClass: "data_size", StateClass: "measurement"}
+	case "bytes_added_30d":
+		return metricMeta{Name: "Bytes added (30 days)", Unit: "B", DeviceClass: "data_size", StateClass: "measurement"}
+	case "backups_success_30d":
+		return metricMeta{Name: "Successful backups (30 days)", StateClass: "measurement"}
+	case "backups_warning_30d":
+		return metricMeta{Name: "Warning backups (30 days)", StateClass: "measurement"}
+	case "backups_failed_30d":
+		return metricMeta{Name: "Failed backups (30 days)", StateClass: "measurement"}
+	default:
+		return metricMeta{Name: metric}
+	}
+}
+
+func publishMetric(c *client, discoveryPrefix, topicPrefix, deviceID, typ, id, name, metric, value string, meta metricMeta, qos byte, retain bool) error {
+	resourceID := sanitizeID(id)
+	metricID := sanitizeID(typ + "_" + id + "_" + metric)
+	stateTopic := fmt.Sprintf("%s/%s/%s/metrics/%s/state", topicPrefix, typ, resourceID, metric)
+	configTopic := fmt.Sprintf("%s/sensor/%s/%s/config", discoveryPrefix, deviceID, metricID)
+	discovery := metricDiscovery(deviceID, name, stateTopic, topicPrefix, metricID, meta)
+	configBytes, _ := json.Marshal(discovery)
+	if err := c.Publish(configTopic, configBytes, qos, true); err != nil {
+		return err
+	}
+	return c.Publish(stateTopic, []byte(value), qos, retain)
+}
+
+func metricDiscovery(deviceID, name, stateTopic, topicPrefix, metricID string, meta metricMeta) map[string]any {
+	discovery := map[string]any{
+		"name":                  name,
+		"unique_id":             deviceID + "_" + metricID,
+		"state_topic":           stateTopic,
+		"availability_topic":    topicPrefix + "/availability",
+		"payload_available":     "online",
+		"payload_not_available": "offline",
+		"icon":                  "mdi:chart-line",
+		"device": map[string]any{
+			"identifiers":  []string{deviceID},
+			"name":         "Backrest",
+			"manufacturer": "Backrest",
+		},
+	}
+	if meta.Unit != "" {
+		discovery["unit_of_measurement"] = meta.Unit
+	}
+	if meta.DeviceClass != "" {
+		discovery["device_class"] = meta.DeviceClass
+	}
+	if meta.StateClass != "" {
+		discovery["state_class"] = meta.StateClass
+	}
+	return discovery
 }
 
 func defaultDiscoveryPrefix(cfg *v1.HomeAssistantMqtt) string {

@@ -8,6 +8,8 @@ Enable the MQTT integration and provide a broker URL such as `tcp://homeassistan
 
 Backrest publishes retained Home Assistant discovery records and state sensors for the instance, every repository, and every backup plan. Entity states include `ok`, `pending`, `running`, `warning`, `unhealthy`, and `disabled`. The instance sensor includes the detailed enabled-run health report as JSON attributes.
 
+The integration also publishes numeric sensors. Each plan exposes its latest completed backup time, duration, bytes scanned, bytes added, file warnings, and rolling 30-day success, warning, and failure counts. The Backrest instance exposes rolling 30-day bytes scanned, bytes added, and backup outcome counts across all plans. Byte, duration, and rolling count sensors include Home Assistant measurement metadata for charting; rolling values are not monotonic totals.
+
 Backrest publishes an availability topic and republishes discovery when Home Assistant sends an `online` birth message to `<discovery-prefix>/status`. The default discovery prefix is `homeassistant` and the default state topic prefix is `backrest`.
 
 ## Uptime Kuma Health Check
