@@ -123,7 +123,7 @@ func (t *BackupTask) Next(now time.Time, runner TaskRunner) (ScheduledTask, erro
 	}, nil
 }
 
-func (t *BackupTask) Run(ctx context.Context, st ScheduledTask, runner TaskRunner) error {
+func (t *BackupTask) Run(ctx context.Context, st ScheduledTask, runner TaskRunner) (runErr error) {
 	l := runner.Logger(ctx)
 
 	startTime := time.Now()
@@ -154,6 +154,28 @@ func (t *BackupTask) Run(ctx context.Context, st ScheduledTask, runner TaskRunne
 		v1.Hook_CONDITION_SNAPSHOT_START,
 	}, HookVars{}); err != nil {
 		return notifyError(fmt.Errorf("snapshot start hook: %w", err))
+	}
+
+	if config := plan.GetBackupPreparation(); config != nil {
+		preparation := newBackupPreparation(config, struct {
+			Plan *v1.Plan
+			Repo *v1.Repo
+		}{Plan: plan, Repo: t.Repo()})
+		if err := preparation.prepare(ctx); err != nil {
+			return notifyError(fmt.Errorf("backup preparation: %w", err))
+		}
+		defer func() {
+			if err := preparation.cleanup(); err != nil {
+				l.Error("backup preparation cleanup failed", zap.Error(err))
+				if runErr == nil {
+					op.Status = v1.OperationStatus_STATUS_WARNING
+					if op.DisplayMessage != "" {
+						op.DisplayMessage += " "
+					}
+					op.DisplayMessage += fmt.Sprintf("Backup completed, but the maintenance-mode cleanup failed: %v", err)
+				}
+			}
+		}()
 	}
 
 	if err := repo.UnlockIfAutoEnabled(ctx); err != nil {

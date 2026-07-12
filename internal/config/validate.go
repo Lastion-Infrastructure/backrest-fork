@@ -222,9 +222,45 @@ func validatePlan(plan *v1.Plan, repos map[string]*v1.Repo) error {
 		}
 	}
 
+	if preparation := plan.GetBackupPreparation(); preparation != nil {
+		if preparation.GetReadinessTimeoutSeconds() < 0 {
+			err = multierror.Append(err, errors.New("backup preparation readiness timeout cannot be negative"))
+		}
+		if e := validateBackupPreparationRequest("start", preparation.GetStart(), true); e != nil {
+			err = multierror.Append(err, e)
+		}
+		if preparation.GetMode() == v1.HttpBackupPreparation_MODE_POLL {
+			if e := validateBackupPreparationRequest("poll", preparation.GetPoll(), true); e != nil {
+				err = multierror.Append(err, e)
+			}
+		}
+		if e := validateBackupPreparationRequest("end", preparation.GetEnd(), false); e != nil {
+			err = multierror.Append(err, e)
+		}
+	}
+
 	slices.Sort(plan.Paths)
 
 	return err
+}
+
+func validateBackupPreparationRequest(name string, request *v1.HttpBackupPreparation_Request, required bool) error {
+	if request == nil || request.GetUrl() == "" {
+		if required {
+			return fmt.Errorf("backup preparation %s URL is required", name)
+		}
+		return nil
+	}
+	u, err := url.ParseRequestURI(request.GetUrl())
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("backup preparation %s URL must be an absolute HTTP(S) URL", name)
+	}
+	for key := range request.GetHeaders() {
+		if strings.TrimSpace(key) == "" {
+			return fmt.Errorf("backup preparation %s header name cannot be empty", name)
+		}
+	}
+	return nil
 }
 
 func validateAuth(auth *v1.Auth) error {

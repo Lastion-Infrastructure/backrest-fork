@@ -1,5 +1,16 @@
 # Hooks
 
+## HTTP backup preparation
+
+Backup plans can prepare an application over HTTP before Restic reads its files. Configure **Backup preparation** in the plan's Advanced section.
+
+- **Blocking response** waits for the start request to return any `2xx` response. This supports endpoints such as `/backup/start` that return only after database copies are ready.
+- **Trigger then poll** accepts a `2xx` start response, then polls every two seconds. `202` means preparation is still running and `200` means the target is ready.
+- The readiness timeout defaults to five minutes. A timeout, network error, or unexpected status prevents the backup from starting.
+- After readiness succeeds, the optional end request runs after every outcome, including cancellation. Cleanup failures turn an otherwise successful operation into a warning.
+
+Requests support `GET`, `POST`, `PUT`, and `PATCH`, custom headers, and Go-templated bodies. Templates receive `.Plan` and `.Repo`, for example `{"plan":"{{ .Plan.Id }}"}`. Header values are stored in Backrest's configuration, so protect the configuration file when using authorization tokens.
+
 Hooks in Backrest allow you to respond to various operation lifecycle events, enabling automation and monitoring of your backup operations. This document explains how to configure and use hooks effectively.
 
 ## Event Types

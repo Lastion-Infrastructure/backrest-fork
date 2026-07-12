@@ -148,7 +148,32 @@ message Plan {
   repeated string backup_flags = 10 [json_name="backup_flags"]; // extra flags to set when running a backup command.
   bool skip_if_unchanged = 13 [json_name="skipIfUnchanged"]; // skip the backup if no changes are detected.
   bool disabled = 14 [json_name="disabled"]; // if true, scheduled and manual operations for this plan are disabled.
+  HttpBackupPreparation backup_preparation = 15 [json_name="backupPreparation"]; // optional HTTP lifecycle used to prepare a target before backup.
   reserved 3, 6, 11; // deprecated
+}
+
+message HttpBackupPreparation {
+  enum Mode {
+    MODE_BLOCKING = 0;
+    MODE_POLL = 1;
+  }
+  enum Method {
+    METHOD_POST = 0;
+    METHOD_GET = 1;
+    METHOD_PUT = 2;
+    METHOD_PATCH = 3;
+  }
+  message Request {
+    string url = 1 [json_name="url"];
+    Method method = 2 [json_name="method"];
+    string body_template = 3 [json_name="bodyTemplate"];
+    map<string, string> headers = 4 [json_name="headers"];
+  }
+  Mode mode = 1 [json_name="mode"];
+  Request start = 2 [json_name="start"];
+  Request poll = 3 [json_name="poll"];
+  Request end = 4 [json_name="end"];
+  int32 readiness_timeout_seconds = 5 [json_name="readinessTimeoutSeconds"];
 }
 
 message CommandPrefix {

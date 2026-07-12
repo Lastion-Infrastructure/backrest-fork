@@ -58,6 +58,7 @@ import {
   type SectionDef,
 } from "../../components/common/TwoPaneModal";
 import { SectionCard } from "../../components/common/SectionCard";
+import { BackupPreparationForm } from "../../components/common/BackupPreparationForm";
 
 // Default Plan
 const planDefaults = create(PlanSchema, {
@@ -493,6 +494,16 @@ export const AddPlanModal = ({ template, onSaveOverride }: { template: Plan | nu
             />
 
             <Field
+              label="Backup preparation"
+              helperText="Put an application into backup or maintenance mode and wait until it reports readiness."
+            >
+              <BackupPreparationForm
+                value={getField(["backupPreparation"])}
+                onChange={(value) => updateField(["backupPreparation"], value)}
+              />
+            </Field>
+
+            <Field
               label={m.add_plan_modal_field_hooks()}
               helperText={hooksListTooltipText}
             >
@@ -530,4 +541,3 @@ export const AddPlanModal = ({ template, onSaveOverride }: { template: Plan | nu
     </TwoPaneModal>
   );
 };
-
