@@ -13,3 +13,5 @@ cmd/backrest/backrest
 .gemini
 .claude
 webui/dist-backup/
+/.metrics-image/
+/.rollout-src/
