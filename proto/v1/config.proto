@@ -233,6 +233,17 @@ message Schedule {
   }
 
   Clock clock = 5 [json_name="clock"]; // clock to use for scheduling.
+
+  // window optionally restricts runs to a time-of-day / weekday window. When set, a resolved
+  // occurrence that falls outside the window is deferred to the next window opening. Applies to
+  // all schedule kinds above, including cron.
+  RunWindow window = 6 [json_name="window"];
+
+  message RunWindow {
+    int32 start_minute = 1 [json_name="startMinute"]; // 0..1439, local to `clock`.
+    int32 end_minute = 2 [json_name="endMinute"]; // 0..1439; if < start_minute, window wraps past midnight.
+    repeated int32 weekdays = 3 [json_name="weekdays"]; // 0=Sun..6=Sat; empty means every day.
+  }
 }
 
 message Hook {

@@ -4,6 +4,7 @@ import { Radio, RadioGroup } from "../ui/radio";
 import { NumberInputField } from "./NumberInput"; // Assuming I have this wrapper or standard NumberInput
 import { Field } from "../ui/field";
 import React, { useEffect } from "react";
+import { Cron } from "react-js-cron";
 import {
   Schedule_Clock,
   Schedule_ClockSchema,
@@ -130,27 +131,38 @@ export const ScheduleFormItem = ({
         <Card.Body>
           {/* Mode Specific Input */}
           {mode === "cron" && (
-            <Field
-              label={m.add_plan_modal_schedule_cron_expression()}
-              helperText={(() => {
-                try {
-                  return schedule.cron
-                    ? cronstrue.toString(schedule.cron)
-                    : "Standard cron syntax (e.g. 0 0 * * *)";
-                } catch (e) {
-                  return m.add_plan_modal_schedule_invalid_cron();
-                }
-              })()}
-            >
-              <Input
-                value={schedule.cron || ""}
-                onChange={(e) =>
-                  onChange({ ...schedule, cron: e.target.value })
-                }
-                fontFamily="mono"
-                width="sm"
-              />
-            </Field>
+            <Stack gap={3}>
+              <Field label={m.add_plan_modal_schedule_visual_builder()}>
+                <Cron
+                  value={schedule.cron || defaults.cron}
+                  setValue={(newCron: string) =>
+                    onChange({ ...schedule, cron: newCron })
+                  }
+                  clearButton={false}
+                />
+              </Field>
+              <Field
+                label={m.add_plan_modal_schedule_cron_expression()}
+                helperText={(() => {
+                  try {
+                    return schedule.cron
+                      ? cronstrue.toString(schedule.cron)
+                      : "Standard cron syntax (e.g. 0 0 * * *)";
+                  } catch (e) {
+                    return m.add_plan_modal_schedule_invalid_cron();
+                  }
+                })()}
+              >
+                <Input
+                  value={schedule.cron || ""}
+                  onChange={(e) =>
+                    onChange({ ...schedule, cron: e.target.value })
+                  }
+                  fontFamily="mono"
+                  width="sm"
+                />
+              </Field>
+            </Stack>
           )}
 
           {mode === "maxFrequencyDays" && (
@@ -178,29 +190,33 @@ export const ScheduleFormItem = ({
           )}
 
           {mode !== "disabled" && (
-            /* Clock Selection */
-            <Field
-              label={m.add_plan_modal_schedule_reference_clock()}
-              helperText={m.add_plan_modal_schedule_time_zone()}
-            >
-              <RadioGroup
-                value={clockEnumValueToString(schedule.clock)}
-                onValueChange={(e) => {
-                  // Store the enum NAME (string) so the value round-trips
-                  // through fromJson on submit.
-                  const clk = Schedule_ClockSchema.values.find(
-                    (v) => v.name === e.value,
-                  );
-                  if (clk) onChange({ ...schedule, clock: clk.name });
-                }}
+            <Stack gap={4}>
+              {/* Clock Selection */}
+              <Field
+                label={m.add_plan_modal_schedule_reference_clock()}
+                helperText={m.add_plan_modal_schedule_time_zone()}
               >
-                <Stack direction="row" gap={4}>
-                  <Radio value="CLOCK_LOCAL">{m.add_plan_modal_schedule_time_local()}</Radio>
-                  <Radio value="CLOCK_UTC">{m.add_plan_modal_schedule_time_utc()}</Radio>
-                  <Radio value="CLOCK_LAST_RUN_TIME">{m.add_plan_modal_schedule_time_last()}</Radio>
-                </Stack>
-              </RadioGroup>
-            </Field>
+                <RadioGroup
+                  value={clockEnumValueToString(schedule.clock)}
+                  onValueChange={(e) => {
+                    // Store the enum NAME (string) so the value round-trips
+                    // through fromJson on submit.
+                    const clk = Schedule_ClockSchema.values.find(
+                      (v) => v.name === e.value,
+                    );
+                    if (clk) onChange({ ...schedule, clock: clk.name });
+                  }}
+                >
+                  <Stack direction="row" gap={4}>
+                    <Radio value="CLOCK_LOCAL">{m.add_plan_modal_schedule_time_local()}</Radio>
+                    <Radio value="CLOCK_UTC">{m.add_plan_modal_schedule_time_utc()}</Radio>
+                    <Radio value="CLOCK_LAST_RUN_TIME">{m.add_plan_modal_schedule_time_last()}</Radio>
+                  </Stack>
+                </RadioGroup>
+              </Field>
+
+              <RunWindowEditor schedule={schedule} onChange={onChange} />
+            </Stack>
           )}
           {mode === "disabled" && (
             <Text color="fg.muted" fontSize="sm">
@@ -210,6 +226,126 @@ export const ScheduleFormItem = ({
         </Card.Body>
       </Card.Root>
     </Stack>
+  );
+};
+
+const weekdayLabels = [
+  m.add_plan_modal_schedule_window_day_0,
+  m.add_plan_modal_schedule_window_day_1,
+  m.add_plan_modal_schedule_window_day_2,
+  m.add_plan_modal_schedule_window_day_3,
+  m.add_plan_modal_schedule_window_day_4,
+  m.add_plan_modal_schedule_window_day_5,
+  m.add_plan_modal_schedule_window_day_6,
+];
+
+const minutesToTimeString = (minutes: number) => {
+  const hh = Math.floor(minutes / 60)
+    .toString()
+    .padStart(2, "0");
+  const mm = (minutes % 60).toString().padStart(2, "0");
+  return `${hh}:${mm}`;
+};
+
+const timeStringToMinutes = (value: string) => {
+  const [hh, mm] = value.split(":").map((v) => parseInt(v, 10));
+  if (isNaN(hh) || isNaN(mm)) return 0;
+  return hh * 60 + mm;
+};
+
+const RunWindowEditor = ({
+  schedule,
+  onChange,
+}: {
+  schedule: any;
+  onChange: (val: any) => void;
+}) => {
+  const window = schedule.window;
+  const enabled = !!window;
+
+  return (
+    <Field label={m.add_plan_modal_schedule_window_label()}>
+      <Stack gap={2}>
+        <Checkbox
+          checked={enabled}
+          onCheckedChange={(e) => {
+            if (e.checked) {
+              onChange({
+                ...schedule,
+                window: { startMinute: 5 * 60, endMinute: 9 * 60, weekdays: [] },
+              });
+            } else {
+              const { window: _drop, ...rest } = schedule;
+              onChange(rest);
+            }
+          }}
+        >
+          {m.add_plan_modal_schedule_window_enable()}
+        </Checkbox>
+        {enabled && (
+          <Stack gap={2} pl={6}>
+            <Flex gap={3} align="center">
+              <Input
+                type="time"
+                width="auto"
+                value={minutesToTimeString(window.startMinute ?? 0)}
+                onChange={(e) =>
+                  onChange({
+                    ...schedule,
+                    window: {
+                      ...window,
+                      startMinute: timeStringToMinutes(e.target.value),
+                    },
+                  })
+                }
+              />
+              <Text fontSize="sm">{m.add_plan_modal_schedule_window_to()}</Text>
+              <Input
+                type="time"
+                width="auto"
+                value={minutesToTimeString(window.endMinute ?? 0)}
+                onChange={(e) =>
+                  onChange({
+                    ...schedule,
+                    window: {
+                      ...window,
+                      endMinute: timeStringToMinutes(e.target.value),
+                    },
+                  })
+                }
+              />
+            </Flex>
+            <Flex gap={1} wrap="wrap">
+              {weekdayLabels.map((label, day) => {
+                const selected: number[] = window.weekdays ?? [];
+                const isSelected = selected.includes(day);
+                return (
+                  <Button
+                    key={day}
+                    size="xs"
+                    variant={isSelected ? "solid" : "outline"}
+                    onClick={() => {
+                      const next = isSelected
+                        ? selected.filter((d) => d !== day)
+                        : [...selected, day];
+                      onChange({
+                        ...schedule,
+                        window: { ...window, weekdays: next },
+                      });
+                    }}
+                  >
+                    {label()}
+                  </Button>
+                );
+              })}
+            </Flex>
+            <Text fontSize="xs" color="fg.muted">
+              {m.add_plan_modal_schedule_window_help()}
+            </Text>
+          </Stack>
+        )}
+      </Stack>
+    </Field>
   );
 };
 

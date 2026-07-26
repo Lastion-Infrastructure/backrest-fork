@@ -70,6 +70,12 @@ const (
 	BackrestCancelProcedure = "/v1.Backrest/Cancel"
 	// BackrestSetPausedProcedure is the fully-qualified name of the Backrest's SetPaused RPC.
 	BackrestSetPausedProcedure = "/v1.Backrest/SetPaused"
+	// BackrestGetActivityStreamProcedure is the fully-qualified name of the Backrest's
+	// GetActivityStream RPC.
+	BackrestGetActivityStreamProcedure = "/v1.Backrest/GetActivityStream"
+	// BackrestGetScheduleForecastProcedure is the fully-qualified name of the Backrest's
+	// GetScheduleForecast RPC.
+	BackrestGetScheduleForecastProcedure = "/v1.Backrest/GetScheduleForecast"
 	// BackrestGetLogsProcedure is the fully-qualified name of the Backrest's GetLogs RPC.
 	BackrestGetLogsProcedure = "/v1.Backrest/GetLogs"
 	// BackrestRunCommandProcedure is the fully-qualified name of the Backrest's RunCommand RPC.
@@ -114,6 +120,12 @@ type BackrestClient interface {
 	// SetPaused globally pauses or resumes the orchestrator. While paused, no new tasks are
 	// dequeued; in-flight tasks may optionally be stopped immediately via stop_running.
 	SetPaused(context.Context, *connect.Request[v1.SetPausedRequest]) (*connect.Response[v1.PauseState], error)
+	// GetActivityStream streams pause state, running/upcoming tasks, and throughput samples as a
+	// single subscription for the dashboard's activity panel.
+	GetActivityStream(context.Context, *connect.Request[emptypb.Empty]) (*connect.ServerStreamForClient[v1.ActivityUpdate], error)
+	// GetScheduleForecast returns, for every enabled plan/repo task, the occurrences its schedule
+	// would produce within [from_unix_ms, until_unix_ms), for visualizing collisions across plans.
+	GetScheduleForecast(context.Context, *connect.Request[v1.ScheduleForecastRequest]) (*connect.Response[v1.ScheduleForecastResponse], error)
 	// GetLogs returns the keyed large data for the given operation.
 	GetLogs(context.Context, *connect.Request[v1.LogDataRequest]) (*connect.ServerStreamForClient[types.BytesValue], error)
 	// RunCommand executes a generic restic command on the repository.
@@ -238,6 +250,18 @@ func NewBackrestClient(httpClient connect.HTTPClient, baseURL string, opts ...co
 			connect.WithSchema(backrestMethods.ByName("SetPaused")),
 			connect.WithClientOptions(opts...),
 		),
+		getActivityStream: connect.NewClient[emptypb.Empty, v1.ActivityUpdate](
+			httpClient,
+			baseURL+BackrestGetActivityStreamProcedure,
+			connect.WithSchema(backrestMethods.ByName("GetActivityStream")),
+			connect.WithClientOptions(opts...),
+		),
+		getScheduleForecast: connect.NewClient[v1.ScheduleForecastRequest, v1.ScheduleForecastResponse](
+			httpClient,
+			baseURL+BackrestGetScheduleForecastProcedure,
+			connect.WithSchema(backrestMethods.ByName("GetScheduleForecast")),
+			connect.WithClientOptions(opts...),
+		),
 		getLogs: connect.NewClient[v1.LogDataRequest, types.BytesValue](
 			httpClient,
 			baseURL+BackrestGetLogsProcedure,
@@ -301,6 +325,8 @@ type backrestClient struct {
 	restore              *connect.Client[v1.RestoreSnapshotRequest, emptypb.Empty]
 	cancel               *connect.Client[types.Int64Value, emptypb.Empty]
 	setPaused            *connect.Client[v1.SetPausedRequest, v1.PauseState]
+	getActivityStream    *connect.Client[emptypb.Empty, v1.ActivityUpdate]
+	getScheduleForecast  *connect.Client[v1.ScheduleForecastRequest, v1.ScheduleForecastResponse]
 	getLogs              *connect.Client[v1.LogDataRequest, types.BytesValue]
 	runCommand           *connect.Client[v1.RunCommandRequest, types.Int64Value]
 	getDownloadURL       *connect.Client[v1.GetDownloadURLRequest, types.StringValue]
@@ -390,6 +416,16 @@ func (c *backrestClient) SetPaused(ctx context.Context, req *connect.Request[v1.
 	return c.setPaused.CallUnary(ctx, req)
 }
 
+// GetActivityStream calls v1.Backrest.GetActivityStream.
+func (c *backrestClient) GetActivityStream(ctx context.Context, req *connect.Request[emptypb.Empty]) (*connect.ServerStreamForClient[v1.ActivityUpdate], error) {
+	return c.getActivityStream.CallServerStream(ctx, req)
+}
+
+// GetScheduleForecast calls v1.Backrest.GetScheduleForecast.
+func (c *backrestClient) GetScheduleForecast(ctx context.Context, req *connect.Request[v1.ScheduleForecastRequest]) (*connect.Response[v1.ScheduleForecastResponse], error) {
+	return c.getScheduleForecast.CallUnary(ctx, req)
+}
+
 // GetLogs calls v1.Backrest.GetLogs.
 func (c *backrestClient) GetLogs(ctx context.Context, req *connect.Request[v1.LogDataRequest]) (*connect.ServerStreamForClient[types.BytesValue], error) {
 	return c.getLogs.CallServerStream(ctx, req)
@@ -450,6 +486,12 @@ type BackrestHandler interface {
 	// SetPaused globally pauses or resumes the orchestrator. While paused, no new tasks are
 	// dequeued; in-flight tasks may optionally be stopped immediately via stop_running.
 	SetPaused(context.Context, *connect.Request[v1.SetPausedRequest]) (*connect.Response[v1.PauseState], error)
+	// GetActivityStream streams pause state, running/upcoming tasks, and throughput samples as a
+	// single subscription for the dashboard's activity panel.
+	GetActivityStream(context.Context, *connect.Request[emptypb.Empty], *connect.ServerStream[v1.ActivityUpdate]) error
+	// GetScheduleForecast returns, for every enabled plan/repo task, the occurrences its schedule
+	// would produce within [from_unix_ms, until_unix_ms), for visualizing collisions across plans.
+	GetScheduleForecast(context.Context, *connect.Request[v1.ScheduleForecastRequest]) (*connect.Response[v1.ScheduleForecastResponse], error)
 	// GetLogs returns the keyed large data for the given operation.
 	GetLogs(context.Context, *connect.Request[v1.LogDataRequest], *connect.ServerStream[types.BytesValue]) error
 	// RunCommand executes a generic restic command on the repository.
@@ -570,6 +612,18 @@ func NewBackrestHandler(svc BackrestHandler, opts ...connect.HandlerOption) (str
 		connect.WithSchema(backrestMethods.ByName("SetPaused")),
 		connect.WithHandlerOptions(opts...),
 	)
+	backrestGetActivityStreamHandler := connect.NewServerStreamHandler(
+		BackrestGetActivityStreamProcedure,
+		svc.GetActivityStream,
+		connect.WithSchema(backrestMethods.ByName("GetActivityStream")),
+		connect.WithHandlerOptions(opts...),
+	)
+	backrestGetScheduleForecastHandler := connect.NewUnaryHandler(
+		BackrestGetScheduleForecastProcedure,
+		svc.GetScheduleForecast,
+		connect.WithSchema(backrestMethods.ByName("GetScheduleForecast")),
+		connect.WithHandlerOptions(opts...),
+	)
 	backrestGetLogsHandler := connect.NewServerStreamHandler(
 		BackrestGetLogsProcedure,
 		svc.GetLogs,
@@ -646,6 +700,10 @@ func NewBackrestHandler(svc BackrestHandler, opts ...connect.HandlerOption) (str
 			backrestCancelHandler.ServeHTTP(w, r)
 		case BackrestSetPausedProcedure:
 			backrestSetPausedHandler.ServeHTTP(w, r)
+		case BackrestGetActivityStreamProcedure:
+			backrestGetActivityStreamHandler.ServeHTTP(w, r)
+		case BackrestGetScheduleForecastProcedure:
+			backrestGetScheduleForecastHandler.ServeHTTP(w, r)
 		case BackrestGetLogsProcedure:
 			backrestGetLogsHandler.ServeHTTP(w, r)
 		case BackrestRunCommandProcedure:
@@ -731,6 +789,14 @@ func (UnimplementedBackrestHandler) Cancel(context.Context, *connect.Request[typ
 
 func (UnimplementedBackrestHandler) SetPaused(context.Context, *connect.Request[v1.SetPausedRequest]) (*connect.Response[v1.PauseState], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("v1.Backrest.SetPaused is not implemented"))
+}
+
+func (UnimplementedBackrestHandler) GetActivityStream(context.Context, *connect.Request[emptypb.Empty], *connect.ServerStream[v1.ActivityUpdate]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("v1.Backrest.GetActivityStream is not implemented"))
+}
+
+func (UnimplementedBackrestHandler) GetScheduleForecast(context.Context, *connect.Request[v1.ScheduleForecastRequest]) (*connect.Response[v1.ScheduleForecastResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("v1.Backrest.GetScheduleForecast is not implemented"))
 }
 
 func (UnimplementedBackrestHandler) GetLogs(context.Context, *connect.Request[v1.LogDataRequest], *connect.ServerStream[types.BytesValue]) error {

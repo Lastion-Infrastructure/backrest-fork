@@ -1535,8 +1535,12 @@ type Schedule struct {
 	//	*Schedule_Cron
 	//	*Schedule_MaxFrequencyDays
 	//	*Schedule_MaxFrequencyHours
-	Schedule      isSchedule_Schedule `protobuf_oneof:"schedule"`
-	Clock         Schedule_Clock      `protobuf:"varint,5,opt,name=clock,proto3,enum=v1.Schedule_Clock" json:"clock,omitempty"` // clock to use for scheduling.
+	Schedule isSchedule_Schedule `protobuf_oneof:"schedule"`
+	Clock    Schedule_Clock      `protobuf:"varint,5,opt,name=clock,proto3,enum=v1.Schedule_Clock" json:"clock,omitempty"` // clock to use for scheduling.
+	// window optionally restricts runs to a time-of-day / weekday window. When set, a resolved
+	// occurrence that falls outside the window is deferred to the next window opening. Applies to
+	// all schedule kinds above, including cron.
+	Window        *Schedule_RunWindow `protobuf:"bytes,6,opt,name=window,proto3" json:"window,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1619,6 +1623,13 @@ func (x *Schedule) GetClock() Schedule_Clock {
 		return x.Clock
 	}
 	return Schedule_CLOCK_DEFAULT
+}
+
+func (x *Schedule) GetWindow() *Schedule_RunWindow {
+	if x != nil {
+		return x.Window
+	}
+	return nil
 }
 
 type isSchedule_Schedule interface {
@@ -2277,6 +2288,66 @@ func (x *RetentionPolicy_TimeBucketedCounts) GetKeepLastN() int32 {
 	return 0
 }
 
+type Schedule_RunWindow struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StartMinute   int32                  `protobuf:"varint,1,opt,name=start_minute,json=startMinute,proto3" json:"start_minute,omitempty"` // 0..1439, local to `clock`.
+	EndMinute     int32                  `protobuf:"varint,2,opt,name=end_minute,json=endMinute,proto3" json:"end_minute,omitempty"`       // 0..1439; if < start_minute, window wraps past midnight.
+	Weekdays      []int32                `protobuf:"varint,3,rep,packed,name=weekdays,proto3" json:"weekdays,omitempty"`                   // 0=Sun..6=Sat; empty means every day.
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Schedule_RunWindow) Reset() {
+	*x = Schedule_RunWindow{}
+	mi := &file_v1_config_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Schedule_RunWindow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Schedule_RunWindow) ProtoMessage() {}
+
+func (x *Schedule_RunWindow) ProtoReflect() protoreflect.Message {
+	mi := &file_v1_config_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Schedule_RunWindow.ProtoReflect.Descriptor instead.
+func (*Schedule_RunWindow) Descriptor() ([]byte, []int) {
+	return file_v1_config_proto_rawDescGZIP(), []int{12, 0}
+}
+
+func (x *Schedule_RunWindow) GetStartMinute() int32 {
+	if x != nil {
+		return x.StartMinute
+	}
+	return 0
+}
+
+func (x *Schedule_RunWindow) GetEndMinute() int32 {
+	if x != nil {
+		return x.EndMinute
+	}
+	return 0
+}
+
+func (x *Schedule_RunWindow) GetWeekdays() []int32 {
+	if x != nil {
+		return x.Weekdays
+	}
+	return nil
+}
+
 type Hook_Command struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Command       string                 `protobuf:"bytes,1,opt,name=command,proto3" json:"command,omitempty"`
@@ -2286,7 +2357,7 @@ type Hook_Command struct {
 
 func (x *Hook_Command) Reset() {
 	*x = Hook_Command{}
-	mi := &file_v1_config_proto_msgTypes[20]
+	mi := &file_v1_config_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2298,7 +2369,7 @@ func (x *Hook_Command) String() string {
 func (*Hook_Command) ProtoMessage() {}
 
 func (x *Hook_Command) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_config_proto_msgTypes[20]
+	mi := &file_v1_config_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2332,7 +2403,7 @@ type Hook_Webhook struct {
 
 func (x *Hook_Webhook) Reset() {
 	*x = Hook_Webhook{}
-	mi := &file_v1_config_proto_msgTypes[21]
+	mi := &file_v1_config_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2344,7 +2415,7 @@ func (x *Hook_Webhook) String() string {
 func (*Hook_Webhook) ProtoMessage() {}
 
 func (x *Hook_Webhook) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_config_proto_msgTypes[21]
+	mi := &file_v1_config_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2391,7 +2462,7 @@ type Hook_Discord struct {
 
 func (x *Hook_Discord) Reset() {
 	*x = Hook_Discord{}
-	mi := &file_v1_config_proto_msgTypes[22]
+	mi := &file_v1_config_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2403,7 +2474,7 @@ func (x *Hook_Discord) String() string {
 func (*Hook_Discord) ProtoMessage() {}
 
 func (x *Hook_Discord) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_config_proto_msgTypes[22]
+	mi := &file_v1_config_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2446,7 +2517,7 @@ type Hook_Gotify struct {
 
 func (x *Hook_Gotify) Reset() {
 	*x = Hook_Gotify{}
-	mi := &file_v1_config_proto_msgTypes[23]
+	mi := &file_v1_config_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2458,7 +2529,7 @@ func (x *Hook_Gotify) String() string {
 func (*Hook_Gotify) ProtoMessage() {}
 
 func (x *Hook_Gotify) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_config_proto_msgTypes[23]
+	mi := &file_v1_config_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2519,7 +2590,7 @@ type Hook_Slack struct {
 
 func (x *Hook_Slack) Reset() {
 	*x = Hook_Slack{}
-	mi := &file_v1_config_proto_msgTypes[24]
+	mi := &file_v1_config_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2531,7 +2602,7 @@ func (x *Hook_Slack) String() string {
 func (*Hook_Slack) ProtoMessage() {}
 
 func (x *Hook_Slack) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_config_proto_msgTypes[24]
+	mi := &file_v1_config_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2571,7 +2642,7 @@ type Hook_Shoutrrr struct {
 
 func (x *Hook_Shoutrrr) Reset() {
 	*x = Hook_Shoutrrr{}
-	mi := &file_v1_config_proto_msgTypes[25]
+	mi := &file_v1_config_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2583,7 +2654,7 @@ func (x *Hook_Shoutrrr) String() string {
 func (*Hook_Shoutrrr) ProtoMessage() {}
 
 func (x *Hook_Shoutrrr) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_config_proto_msgTypes[25]
+	mi := &file_v1_config_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2623,7 +2694,7 @@ type Hook_Healthchecks struct {
 
 func (x *Hook_Healthchecks) Reset() {
 	*x = Hook_Healthchecks{}
-	mi := &file_v1_config_proto_msgTypes[26]
+	mi := &file_v1_config_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2635,7 +2706,7 @@ func (x *Hook_Healthchecks) String() string {
 func (*Hook_Healthchecks) ProtoMessage() {}
 
 func (x *Hook_Healthchecks) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_config_proto_msgTypes[26]
+	mi := &file_v1_config_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2676,7 +2747,7 @@ type Hook_Telegram struct {
 
 func (x *Hook_Telegram) Reset() {
 	*x = Hook_Telegram{}
-	mi := &file_v1_config_proto_msgTypes[27]
+	mi := &file_v1_config_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2688,7 +2759,7 @@ func (x *Hook_Telegram) String() string {
 func (*Hook_Telegram) ProtoMessage() {}
 
 func (x *Hook_Telegram) ProtoReflect() protoreflect.Message {
-	mi := &file_v1_config_proto_msgTypes[27]
+	mi := &file_v1_config_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2863,13 +2934,19 @@ const file_v1_config_proto_rawDesc = "" +
 	"\bschedule\x18\x01 \x01(\v2\f.v1.ScheduleR\bschedule\x12'\n" +
 	"\x0estructure_only\x18d \x01(\bH\x00R\rstructureOnly\x129\n" +
 	"\x18read_data_subset_percent\x18e \x01(\x01H\x00R\x15readDataSubsetPercentB\x06\n" +
-	"\x04mode\"\xa7\x02\n" +
+	"\x04mode\"\xc2\x03\n" +
 	"\bSchedule\x12\x1c\n" +
 	"\bdisabled\x18\x01 \x01(\bH\x00R\bdisabled\x12\x14\n" +
 	"\x04cron\x18\x02 \x01(\tH\x00R\x04cron\x12,\n" +
 	"\x10maxFrequencyDays\x18\x03 \x01(\x05H\x00R\x10maxFrequencyDays\x12.\n" +
 	"\x11maxFrequencyHours\x18\x04 \x01(\x05H\x00R\x11maxFrequencyHours\x12(\n" +
-	"\x05clock\x18\x05 \x01(\x0e2\x12.v1.Schedule.ClockR\x05clock\"S\n" +
+	"\x05clock\x18\x05 \x01(\x0e2\x12.v1.Schedule.ClockR\x05clock\x12.\n" +
+	"\x06window\x18\x06 \x01(\v2\x16.v1.Schedule.RunWindowR\x06window\x1ai\n" +
+	"\tRunWindow\x12!\n" +
+	"\fstart_minute\x18\x01 \x01(\x05R\vstartMinute\x12\x1d\n" +
+	"\n" +
+	"end_minute\x18\x02 \x01(\x05R\tendMinute\x12\x1a\n" +
+	"\bweekdays\x18\x03 \x03(\x05R\bweekdays\"S\n" +
 	"\x05Clock\x12\x11\n" +
 	"\rCLOCK_DEFAULT\x10\x00\x12\x0f\n" +
 	"\vCLOCK_LOCAL\x10\x01\x12\r\n" +
@@ -2974,7 +3051,7 @@ func file_v1_config_proto_rawDescGZIP() []byte {
 }
 
 var file_v1_config_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
+var file_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_v1_config_proto_goTypes = []any{
 	(Multihost_Permission_Type)(0),             // 0: v1.Multihost.Permission.Type
 	(CommandPrefix_IONiceLevel)(0),             // 1: v1.CommandPrefix.IONiceLevel
@@ -3003,15 +3080,16 @@ var file_v1_config_proto_goTypes = []any{
 	(*Multihost_PairingToken)(nil),             // 24: v1.Multihost.PairingToken
 	(*Multihost_Permission)(nil),               // 25: v1.Multihost.Permission
 	(*RetentionPolicy_TimeBucketedCounts)(nil), // 26: v1.RetentionPolicy.TimeBucketedCounts
-	(*Hook_Command)(nil),                       // 27: v1.Hook.Command
-	(*Hook_Webhook)(nil),                       // 28: v1.Hook.Webhook
-	(*Hook_Discord)(nil),                       // 29: v1.Hook.Discord
-	(*Hook_Gotify)(nil),                        // 30: v1.Hook.Gotify
-	(*Hook_Slack)(nil),                         // 31: v1.Hook.Slack
-	(*Hook_Shoutrrr)(nil),                      // 32: v1.Hook.Shoutrrr
-	(*Hook_Healthchecks)(nil),                  // 33: v1.Hook.Healthchecks
-	(*Hook_Telegram)(nil),                      // 34: v1.Hook.Telegram
-	(*PrivateKey)(nil),                         // 35: v1.PrivateKey
+	(*Schedule_RunWindow)(nil),                 // 27: v1.Schedule.RunWindow
+	(*Hook_Command)(nil),                       // 28: v1.Hook.Command
+	(*Hook_Webhook)(nil),                       // 29: v1.Hook.Webhook
+	(*Hook_Discord)(nil),                       // 30: v1.Hook.Discord
+	(*Hook_Gotify)(nil),                        // 31: v1.Hook.Gotify
+	(*Hook_Slack)(nil),                         // 32: v1.Hook.Slack
+	(*Hook_Shoutrrr)(nil),                      // 33: v1.Hook.Shoutrrr
+	(*Hook_Healthchecks)(nil),                  // 34: v1.Hook.Healthchecks
+	(*Hook_Telegram)(nil),                      // 35: v1.Hook.Telegram
+	(*PrivateKey)(nil),                         // 36: v1.PrivateKey
 }
 var file_v1_config_proto_depIdxs = []int32{
 	12, // 0: v1.Config.repos:type_name -> v1.Repo
@@ -3021,7 +3099,7 @@ var file_v1_config_proto_depIdxs = []int32{
 	9,  // 4: v1.Config.home_assistant_mqtt:type_name -> v1.HomeAssistantMqtt
 	10, // 5: v1.Config.advanced_health:type_name -> v1.AdvancedHealth
 	8,  // 6: v1.Config.pause_state:type_name -> v1.PauseState
-	35, // 7: v1.Multihost.identity:type_name -> v1.PrivateKey
+	36, // 7: v1.Multihost.identity:type_name -> v1.PrivateKey
 	23, // 8: v1.Multihost.known_hosts:type_name -> v1.Multihost.Peer
 	23, // 9: v1.Multihost.authorized_clients:type_name -> v1.Multihost.Peer
 	24, // 10: v1.Multihost.pairing_tokens:type_name -> v1.Multihost.PairingToken
@@ -3041,26 +3119,27 @@ var file_v1_config_proto_depIdxs = []int32{
 	19, // 24: v1.PrunePolicy.schedule:type_name -> v1.Schedule
 	19, // 25: v1.CheckPolicy.schedule:type_name -> v1.Schedule
 	3,  // 26: v1.Schedule.clock:type_name -> v1.Schedule.Clock
-	4,  // 27: v1.Hook.conditions:type_name -> v1.Hook.Condition
-	5,  // 28: v1.Hook.on_error:type_name -> v1.Hook.OnError
-	27, // 29: v1.Hook.action_command:type_name -> v1.Hook.Command
-	28, // 30: v1.Hook.action_webhook:type_name -> v1.Hook.Webhook
-	29, // 31: v1.Hook.action_discord:type_name -> v1.Hook.Discord
-	30, // 32: v1.Hook.action_gotify:type_name -> v1.Hook.Gotify
-	31, // 33: v1.Hook.action_slack:type_name -> v1.Hook.Slack
-	32, // 34: v1.Hook.action_shoutrrr:type_name -> v1.Hook.Shoutrrr
-	33, // 35: v1.Hook.action_healthchecks:type_name -> v1.Hook.Healthchecks
-	34, // 36: v1.Hook.action_telegram:type_name -> v1.Hook.Telegram
-	22, // 37: v1.Auth.users:type_name -> v1.User
-	25, // 38: v1.Multihost.Peer.permissions:type_name -> v1.Multihost.Permission
-	25, // 39: v1.Multihost.PairingToken.permissions:type_name -> v1.Multihost.Permission
-	0,  // 40: v1.Multihost.Permission.type:type_name -> v1.Multihost.Permission.Type
-	6,  // 41: v1.Hook.Webhook.method:type_name -> v1.Hook.Webhook.Method
-	42, // [42:42] is the sub-list for method output_type
-	42, // [42:42] is the sub-list for method input_type
-	42, // [42:42] is the sub-list for extension type_name
-	42, // [42:42] is the sub-list for extension extendee
-	0,  // [0:42] is the sub-list for field type_name
+	27, // 27: v1.Schedule.window:type_name -> v1.Schedule.RunWindow
+	4,  // 28: v1.Hook.conditions:type_name -> v1.Hook.Condition
+	5,  // 29: v1.Hook.on_error:type_name -> v1.Hook.OnError
+	28, // 30: v1.Hook.action_command:type_name -> v1.Hook.Command
+	29, // 31: v1.Hook.action_webhook:type_name -> v1.Hook.Webhook
+	30, // 32: v1.Hook.action_discord:type_name -> v1.Hook.Discord
+	31, // 33: v1.Hook.action_gotify:type_name -> v1.Hook.Gotify
+	32, // 34: v1.Hook.action_slack:type_name -> v1.Hook.Slack
+	33, // 35: v1.Hook.action_shoutrrr:type_name -> v1.Hook.Shoutrrr
+	34, // 36: v1.Hook.action_healthchecks:type_name -> v1.Hook.Healthchecks
+	35, // 37: v1.Hook.action_telegram:type_name -> v1.Hook.Telegram
+	22, // 38: v1.Auth.users:type_name -> v1.User
+	25, // 39: v1.Multihost.Peer.permissions:type_name -> v1.Multihost.Permission
+	25, // 40: v1.Multihost.PairingToken.permissions:type_name -> v1.Multihost.Permission
+	0,  // 41: v1.Multihost.Permission.type:type_name -> v1.Multihost.Permission.Type
+	6,  // 42: v1.Hook.Webhook.method:type_name -> v1.Hook.Webhook.Method
+	43, // [43:43] is the sub-list for method output_type
+	43, // [43:43] is the sub-list for method input_type
+	43, // [43:43] is the sub-list for extension type_name
+	43, // [43:43] is the sub-list for extension extendee
+	0,  // [0:43] is the sub-list for field type_name
 }
 
 func init() { file_v1_config_proto_init() }
@@ -3103,7 +3182,7 @@ func file_v1_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_v1_config_proto_rawDesc), len(file_v1_config_proto_rawDesc)),
 			NumEnums:      7,
-			NumMessages:   28,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

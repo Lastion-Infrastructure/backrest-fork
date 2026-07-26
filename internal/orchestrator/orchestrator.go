@@ -412,6 +412,31 @@ func (o *Orchestrator) GetPlan(planID string) (*v1.Plan, error) {
 	return plan, nil
 }
 
+// UpcomingTask describes a task currently waiting in the queue to run.
+type UpcomingTask struct {
+	TaskName string
+	PlanID   string
+	RepoID   string
+	RunAt    time.Time
+	OpID     int64 // 0 if this task has no associated operation (e.g. collect garbage).
+}
+
+// GetUpcomingTasks returns a snapshot of every task currently queued, in no particular order.
+func (o *Orchestrator) GetUpcomingTasks() []UpcomingTask {
+	all := o.taskQueue.GetAll()
+	out := make([]UpcomingTask, 0, len(all))
+	for _, t := range all {
+		out = append(out, UpcomingTask{
+			TaskName: t.Task.Name(),
+			PlanID:   t.Task.PlanID(),
+			RepoID:   t.Task.RepoID(),
+			RunAt:    t.RunAt,
+			OpID:     t.Op.GetId(),
+		})
+	}
+	return out
+}
+
 func (o *Orchestrator) CancelOperation(operationId int64, status v1.OperationStatus) error {
 	allTasks := o.taskQueue.GetAll()
 	idx := slices.IndexFunc(allTasks, func(t stContainer) bool {

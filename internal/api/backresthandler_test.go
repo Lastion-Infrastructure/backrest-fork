@@ -18,6 +18,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/garethgeorge/backrest/gen/go/types"
 	v1 "github.com/garethgeorge/backrest/gen/go/v1"
+	"github.com/garethgeorge/backrest/internal/activity"
 	syncapi "github.com/garethgeorge/backrest/internal/api/syncapi"
 	"github.com/garethgeorge/backrest/internal/config"
 	"github.com/garethgeorge/backrest/internal/config/migrations"
@@ -1184,13 +1185,186 @@ func TestInteractiveRPCsRejectedWhilePaused(t *testing.T) {
 	}
 }
 
+func TestBuildActivityUpdateReflectsPause(t *testing.T) {
+	t.Parallel()
+
+	sut := createSystemUnderTest(t, createConfigManager(&v1.Config{
+		Version:  4,
+		Modno:    1234,
+		Instance: "test",
+	}))
+	ctx := context.Background()
+
+	update, _, err := sut.handler.buildActivityUpdate(0, true)
+	if err != nil {
+		t.Fatalf("buildActivityUpdate() error = %v", err)
+	}
+	if update.GetPause().GetPaused() {
+		t.Errorf("expected not paused initially")
+	}
+
+	if _, err := sut.handler.SetPaused(ctx, connect.NewRequest(&v1.SetPausedRequest{
+		Paused: true,
+		Reason: "test-reason",
+	})); err != nil {
+		t.Fatalf("SetPaused() error = %v", err)
+	}
+
+	update, _, err = sut.handler.buildActivityUpdate(0, true)
+	if err != nil {
+		t.Fatalf("buildActivityUpdate() error = %v", err)
+	}
+	if !update.GetPause().GetPaused() {
+		t.Errorf("expected paused=true to be reflected in the activity update")
+	}
+	if update.GetPause().GetReason() != "test-reason" {
+		t.Errorf("expected reason to round-trip, got %q", update.GetPause().GetReason())
+	}
+}
+
+func TestBuildActivityUpdateIncludesUpcomingTasks(t *testing.T) {
+	t.Parallel()
+
+	sut := createSystemUnderTest(t, createConfigManager(&v1.Config{
+		Version:  4,
+		Modno:    1234,
+		Instance: "test",
+		Repos: []*v1.Repo{
+			{
+				Id:       "local",
+				Guid:     cryptoutil.MustRandomID(cryptoutil.DefaultIDBits),
+				Uri:      t.TempDir(),
+				Password: "test",
+			},
+		},
+		Plans: []*v1.Plan{
+			{
+				Id:    "test",
+				Repo:  "local",
+				Paths: []string{t.TempDir()},
+				// Once a year: guaranteed to be queued as upcoming but never fire during the test.
+				Schedule: &v1.Schedule{Schedule: &v1.Schedule_Cron{Cron: "0 0 1 1 *"}},
+			},
+		},
+	}))
+
+	update, _, err := sut.handler.buildActivityUpdate(0, true)
+	if err != nil {
+		t.Fatalf("buildActivityUpdate() error = %v", err)
+	}
+
+	found := false
+	for _, u := range update.Upcoming {
+		if u.PlanId == "test" && u.RepoId == "local" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected an upcoming task for plan %q, got %+v", "test", update.Upcoming)
+	}
+}
+
+func TestGetScheduleForecast(t *testing.T) {
+	t.Parallel()
+
+	sut := createSystemUnderTest(t, createConfigManager(&v1.Config{
+		Version:  4,
+		Modno:    1234,
+		Instance: "test",
+		Repos: []*v1.Repo{
+			{
+				Id:       "local",
+				Guid:     cryptoutil.MustRandomID(cryptoutil.DefaultIDBits),
+				Uri:      t.TempDir(),
+				Password: "test",
+				CheckPolicy: &v1.CheckPolicy{
+					Schedule: &v1.Schedule{Schedule: &v1.Schedule_Cron{Cron: "0 3 * * *"}},
+				},
+			},
+		},
+		Plans: []*v1.Plan{
+			{
+				Id:       "test",
+				Repo:     "local",
+				Paths:    []string{t.TempDir()},
+				Schedule: &v1.Schedule{Schedule: &v1.Schedule_Cron{Cron: "0 * * * *"}}, // hourly
+			},
+		},
+	}))
+
+	now := time.Now()
+	resp, err := sut.handler.GetScheduleForecast(context.Background(), connect.NewRequest(&v1.ScheduleForecastRequest{
+		FromUnixMs:  now.UnixMilli(),
+		UntilUnixMs: now.Add(48 * time.Hour).UnixMilli(),
+	}))
+	if err != nil {
+		t.Fatalf("GetScheduleForecast() error = %v", err)
+	}
+
+	var backupTask, checkTask *v1.ForecastedTask
+	for _, task := range resp.Msg.Tasks {
+		switch task.TaskType {
+		case "backup":
+			backupTask = task
+		case "check":
+			checkTask = task
+		}
+	}
+
+	if backupTask == nil {
+		t.Fatalf("expected a forecasted backup task, got %+v", resp.Msg.Tasks)
+	}
+	if backupTask.PlanId != "test" || backupTask.RepoId != "local" {
+		t.Errorf("backup task plan/repo = %q/%q, want test/local", backupTask.PlanId, backupTask.RepoId)
+	}
+	// Hourly over 48h should yield roughly 48 occurrences (+-1 for boundary rounding).
+	if len(backupTask.OccurrencesUnixMs) < 46 || len(backupTask.OccurrencesUnixMs) > 48 {
+		t.Errorf("expected ~48 hourly occurrences, got %d", len(backupTask.OccurrencesUnixMs))
+	}
+	for i := 1; i < len(backupTask.OccurrencesUnixMs); i++ {
+		if backupTask.OccurrencesUnixMs[i] <= backupTask.OccurrencesUnixMs[i-1] {
+			t.Fatalf("occurrences must be strictly increasing: %v", backupTask.OccurrencesUnixMs)
+		}
+	}
+
+	if checkTask == nil {
+		t.Fatalf("expected a forecasted check task, got %+v", resp.Msg.Tasks)
+	}
+	if checkTask.RepoId != "local" {
+		t.Errorf("check task repo = %q, want local", checkTask.RepoId)
+	}
+	// Daily at 03:00 over 48h should yield 1 or 2 occurrences depending on current time of day.
+	if len(checkTask.OccurrencesUnixMs) < 1 || len(checkTask.OccurrencesUnixMs) > 2 {
+		t.Errorf("expected 1-2 daily occurrences, got %d", len(checkTask.OccurrencesUnixMs))
+	}
+}
+
+func TestGetScheduleForecastRequiresUntil(t *testing.T) {
+	t.Parallel()
+
+	sut := createSystemUnderTest(t, createConfigManager(&v1.Config{
+		Version:  4,
+		Modno:    1234,
+		Instance: "test",
+	}))
+
+	_, err := sut.handler.GetScheduleForecast(context.Background(), connect.NewRequest(&v1.ScheduleForecastRequest{}))
+	if err == nil {
+		t.Fatalf("expected an error when until_unix_ms is omitted")
+	}
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("expected CodeInvalidArgument, got %v (%v)", connect.CodeOf(err), err)
+	}
+}
+
 type systemUnderTest struct {
-	handler  *BackrestHandler
-	oplog    *oplog.OpLog
-	opstore  *sqlitestore.SqliteStore
-	orch     *orchestrator.Orchestrator
-	logStore *logstore.LogStore
-	config   *v1.Config
+	handler         *BackrestHandler
+	activitySampler *activity.Sampler
+	oplog           *oplog.OpLog
+	opstore         *sqlitestore.SqliteStore
+	orch            *orchestrator.Orchestrator
+	logStore        *logstore.LogStore
+	config          *v1.Config
 }
 
 func createSystemUnderTest(t *testing.T, config *config.ConfigManager) systemUnderTest {
@@ -1237,15 +1411,18 @@ func createSystemUnderTest(t *testing.T, config *config.ConfigManager) systemUnd
 		}
 	}
 
-	h := NewBackrestHandler(config, peerStateManager, orch, oplog, logStore)
+	activitySampler := activity.New(oplog, config, resticBin)
+
+	h := NewBackrestHandler(config, peerStateManager, orch, oplog, logStore, activitySampler)
 
 	return systemUnderTest{
-		handler:  h,
-		oplog:    oplog,
-		opstore:  opstore,
-		orch:     orch,
-		logStore: logStore,
-		config:   cfg,
+		handler:         h,
+		activitySampler: activitySampler,
+		oplog:           oplog,
+		opstore:         opstore,
+		orch:            orch,
+		logStore:        logStore,
+		config:          cfg,
 	}
 }
 

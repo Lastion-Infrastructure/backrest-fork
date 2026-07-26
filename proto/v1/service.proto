@@ -23,6 +23,70 @@ message SetPausedRequest {
   bool stop_running = 4; // when true and paused is true, also cancel any in-flight tasks.
 }
 
+// Bottleneck classifies what is limiting backup throughput, derived from the trailing window of
+// ThroughputSample data. Best-effort; UNKNOWN when there isn't enough signal to say.
+enum Bottleneck {
+  BOTTLENECK_UNKNOWN = 0;
+  BOTTLENECK_UNCONSTRAINED = 1;
+  BOTTLENECK_CPU = 2;
+  BOTTLENECK_NETWORK = 3;
+  BOTTLENECK_SOURCE_IO = 4;
+}
+
+message ActiveTask {
+  int64 operation_id = 1;
+  string task_name = 2;
+  string plan_id = 3;
+  string repo_id = 4;
+  int64 start_unix_ms = 5;
+}
+
+message UpcomingTask {
+  string task_name = 1;
+  string plan_id = 2;
+  string repo_id = 3;
+  int64 run_at_unix_ms = 4;
+  int64 operation_id = 5; // 0 if not yet materialized as a pending operation.
+}
+
+// ThroughputSample is one point in the activity sampler's 1Hz ring buffer. See
+// docs/plans/observability-phase-3-4.md for exactly what each field measures (and does not).
+message ThroughputSample {
+  int64 unix_time_ms = 1;
+  double source_read_bps = 2; // true source read rate, from /proc/<pid>/io rchar.
+  double net_tx_bps = 3; // repo egress; not a NAS measurement, see caveat in the roadmap doc.
+  double net_rx_bps = 4; // repo ingress; same caveat.
+  double restic_cpu_cores = 5; // fraction of one core; can exceed 1.0.
+  double backup_progress_bps = 6; // restic's own progress rate; races ahead on unchanged files.
+}
+
+message ActivityUpdate {
+  PauseState pause = 1;
+  repeated ActiveTask running = 2;
+  repeated UpcomingTask upcoming = 3;
+  repeated ThroughputSample samples = 4; // full window on the first message, incremental after.
+  bool metrics_supported = 5; // false on non-Linux builds; UI should hide CPU/network cards.
+  Bottleneck bottleneck = 6;
+}
+
+message ScheduleForecastRequest {
+  int64 from_unix_ms = 1; // defaults to now if 0.
+  int64 until_unix_ms = 2; // required.
+  int32 max_per_task = 3; // caps occurrences returned per task; defaults to a server-side limit if 0.
+}
+
+message ForecastedTask {
+  string task_name = 1;
+  string task_type = 2; // "backup" | "prune" | "check" | "forget"
+  string plan_id = 3;
+  string repo_id = 4;
+  repeated int64 occurrences_unix_ms = 5;
+}
+
+message ScheduleForecastResponse {
+  repeated ForecastedTask tasks = 1;
+}
+
 service Backrest {
   rpc GetConfig (google.protobuf.Empty) returns (Config) {}
 
@@ -62,6 +126,14 @@ service Backrest {
   // SetPaused globally pauses or resumes the orchestrator. While paused, no new tasks are
   // dequeued; in-flight tasks may optionally be stopped immediately via stop_running.
   rpc SetPaused(SetPausedRequest) returns (PauseState) {}
+
+  // GetActivityStream streams pause state, running/upcoming tasks, and throughput samples as a
+  // single subscription for the dashboard's activity panel.
+  rpc GetActivityStream(google.protobuf.Empty) returns (stream ActivityUpdate) {}
+
+  // GetScheduleForecast returns, for every enabled plan/repo task, the occurrences its schedule
+  // would produce within [from_unix_ms, until_unix_ms), for visualizing collisions across plans.
+  rpc GetScheduleForecast(ScheduleForecastRequest) returns (ScheduleForecastResponse) {}
 
   // GetLogs returns the keyed large data for the given operation.
   rpc GetLogs(LogDataRequest) returns (stream types.BytesValue) {}

@@ -37,6 +37,8 @@ const (
 	Backrest_Restore_FullMethodName              = "/v1.Backrest/Restore"
 	Backrest_Cancel_FullMethodName               = "/v1.Backrest/Cancel"
 	Backrest_SetPaused_FullMethodName            = "/v1.Backrest/SetPaused"
+	Backrest_GetActivityStream_FullMethodName    = "/v1.Backrest/GetActivityStream"
+	Backrest_GetScheduleForecast_FullMethodName  = "/v1.Backrest/GetScheduleForecast"
 	Backrest_GetLogs_FullMethodName              = "/v1.Backrest/GetLogs"
 	Backrest_RunCommand_FullMethodName           = "/v1.Backrest/RunCommand"
 	Backrest_GetDownloadURL_FullMethodName       = "/v1.Backrest/GetDownloadURL"
@@ -73,6 +75,12 @@ type BackrestClient interface {
 	// SetPaused globally pauses or resumes the orchestrator. While paused, no new tasks are
 	// dequeued; in-flight tasks may optionally be stopped immediately via stop_running.
 	SetPaused(ctx context.Context, in *SetPausedRequest, opts ...grpc.CallOption) (*PauseState, error)
+	// GetActivityStream streams pause state, running/upcoming tasks, and throughput samples as a
+	// single subscription for the dashboard's activity panel.
+	GetActivityStream(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ActivityUpdate], error)
+	// GetScheduleForecast returns, for every enabled plan/repo task, the occurrences its schedule
+	// would produce within [from_unix_ms, until_unix_ms), for visualizing collisions across plans.
+	GetScheduleForecast(ctx context.Context, in *ScheduleForecastRequest, opts ...grpc.CallOption) (*ScheduleForecastResponse, error)
 	// GetLogs returns the keyed large data for the given operation.
 	GetLogs(ctx context.Context, in *LogDataRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[types.BytesValue], error)
 	// RunCommand executes a generic restic command on the repository.
@@ -267,9 +275,38 @@ func (c *backrestClient) SetPaused(ctx context.Context, in *SetPausedRequest, op
 	return out, nil
 }
 
+func (c *backrestClient) GetActivityStream(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ActivityUpdate], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Backrest_ServiceDesc.Streams[1], Backrest_GetActivityStream_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[emptypb.Empty, ActivityUpdate]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Backrest_GetActivityStreamClient = grpc.ServerStreamingClient[ActivityUpdate]
+
+func (c *backrestClient) GetScheduleForecast(ctx context.Context, in *ScheduleForecastRequest, opts ...grpc.CallOption) (*ScheduleForecastResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ScheduleForecastResponse)
+	err := c.cc.Invoke(ctx, Backrest_GetScheduleForecast_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *backrestClient) GetLogs(ctx context.Context, in *LogDataRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[types.BytesValue], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &Backrest_ServiceDesc.Streams[1], Backrest_GetLogs_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &Backrest_ServiceDesc.Streams[2], Backrest_GetLogs_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -373,6 +410,12 @@ type BackrestServer interface {
 	// SetPaused globally pauses or resumes the orchestrator. While paused, no new tasks are
 	// dequeued; in-flight tasks may optionally be stopped immediately via stop_running.
 	SetPaused(context.Context, *SetPausedRequest) (*PauseState, error)
+	// GetActivityStream streams pause state, running/upcoming tasks, and throughput samples as a
+	// single subscription for the dashboard's activity panel.
+	GetActivityStream(*emptypb.Empty, grpc.ServerStreamingServer[ActivityUpdate]) error
+	// GetScheduleForecast returns, for every enabled plan/repo task, the occurrences its schedule
+	// would produce within [from_unix_ms, until_unix_ms), for visualizing collisions across plans.
+	GetScheduleForecast(context.Context, *ScheduleForecastRequest) (*ScheduleForecastResponse, error)
 	// GetLogs returns the keyed large data for the given operation.
 	GetLogs(*LogDataRequest, grpc.ServerStreamingServer[types.BytesValue]) error
 	// RunCommand executes a generic restic command on the repository.
@@ -445,6 +488,12 @@ func (UnimplementedBackrestServer) Cancel(context.Context, *types.Int64Value) (*
 }
 func (UnimplementedBackrestServer) SetPaused(context.Context, *SetPausedRequest) (*PauseState, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetPaused not implemented")
+}
+func (UnimplementedBackrestServer) GetActivityStream(*emptypb.Empty, grpc.ServerStreamingServer[ActivityUpdate]) error {
+	return status.Error(codes.Unimplemented, "method GetActivityStream not implemented")
+}
+func (UnimplementedBackrestServer) GetScheduleForecast(context.Context, *ScheduleForecastRequest) (*ScheduleForecastResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetScheduleForecast not implemented")
 }
 func (UnimplementedBackrestServer) GetLogs(*LogDataRequest, grpc.ServerStreamingServer[types.BytesValue]) error {
 	return status.Error(codes.Unimplemented, "method GetLogs not implemented")
@@ -769,6 +818,35 @@ func _Backrest_SetPaused_Handler(srv interface{}, ctx context.Context, dec func(
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Backrest_GetActivityStream_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(emptypb.Empty)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(BackrestServer).GetActivityStream(m, &grpc.GenericServerStream[emptypb.Empty, ActivityUpdate]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Backrest_GetActivityStreamServer = grpc.ServerStreamingServer[ActivityUpdate]
+
+func _Backrest_GetScheduleForecast_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ScheduleForecastRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BackrestServer).GetScheduleForecast(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Backrest_GetScheduleForecast_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(BackrestServer).GetScheduleForecast(ctx, req.(*ScheduleForecastRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Backrest_GetLogs_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(LogDataRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -956,6 +1034,10 @@ var Backrest_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Backrest_SetPaused_Handler,
 		},
 		{
+			MethodName: "GetScheduleForecast",
+			Handler:    _Backrest_GetScheduleForecast_Handler,
+		},
+		{
 			MethodName: "RunCommand",
 			Handler:    _Backrest_RunCommand_Handler,
 		},
@@ -984,6 +1066,11 @@ var Backrest_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "GetOperationEvents",
 			Handler:       _Backrest_GetOperationEvents_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "GetActivityStream",
+			Handler:       _Backrest_GetActivityStream_Handler,
 			ServerStreams: true,
 		},
 		{

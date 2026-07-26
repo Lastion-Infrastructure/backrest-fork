@@ -49,6 +49,8 @@ import { EmptyState } from "../../components/ui/empty-state";
 import { FiDatabase, FiServer } from "react-icons/fi";
 import { Tooltip as UiTooltip } from "../../components/ui/tooltip";
 import { buildRepositoryHealth, HealthStatus } from "./repositoryHealth";
+import { ActivityPanel } from "./ActivityPanel";
+import { ScheduleForecast } from "./ScheduleForecast";
 
 export const SummaryDashboard = () => {
   const [config] = useConfig();
@@ -110,6 +112,10 @@ export const SummaryDashboard = () => {
     <Stack gap={8} width="full">
       {/* Multihost summary if any available */}
       <MultihostSummary multihostConfig={config?.multihost || null} />
+
+      <ActivityPanel />
+
+      <ScheduleForecast />
 
       <RepositoryHealthTimeline
         repos={config?.repos || []}

@@ -19,6 +19,7 @@ import (
 	"github.com/garethgeorge/backrest/gen/go/types"
 	v1 "github.com/garethgeorge/backrest/gen/go/v1"
 	"github.com/garethgeorge/backrest/gen/go/v1/v1connect"
+	"github.com/garethgeorge/backrest/internal/activity"
 	"github.com/garethgeorge/backrest/internal/api/sftputil"
 	syncapi "github.com/garethgeorge/backrest/internal/api/syncapi"
 	"github.com/garethgeorge/backrest/internal/config"
@@ -44,17 +45,19 @@ type BackrestHandler struct {
 	oplog            *oplog.OpLog
 	logStore         *logstore.LogStore
 	peerStateManager syncapi.PeerStateManager
+	activitySampler  *activity.Sampler
 }
 
 var _ v1connect.BackrestHandler = &BackrestHandler{}
 
-func NewBackrestHandler(config config.ConfigStore, peerStateManager syncapi.PeerStateManager, orchestrator *orchestrator.Orchestrator, oplog *oplog.OpLog, logStore *logstore.LogStore) *BackrestHandler {
+func NewBackrestHandler(config config.ConfigStore, peerStateManager syncapi.PeerStateManager, orchestrator *orchestrator.Orchestrator, oplog *oplog.OpLog, logStore *logstore.LogStore, activitySampler *activity.Sampler) *BackrestHandler {
 	s := &BackrestHandler{
 		config:           config,
 		orchestrator:     orchestrator,
 		oplog:            oplog,
 		logStore:         logStore,
 		peerStateManager: peerStateManager,
+		activitySampler:  activitySampler,
 	}
 
 	return s
@@ -813,6 +816,165 @@ func (s *BackrestHandler) SetPaused(ctx context.Context, req *connect.Request[v1
 	return connect.NewResponse(pauseState), nil
 }
 
+// GetActivityStream streams the dashboard's activity panel data: pause state, running/upcoming
+// tasks, and throughput samples. It ticks at the sampler's own 1Hz cadence, sending the full
+// sample window on the first message and only new samples thereafter. It returns when the client
+// disconnects, exactly like GetOperationEvents.
+func (s *BackrestHandler) GetActivityStream(ctx context.Context, req *connect.Request[emptypb.Empty], resp *connect.ServerStream[v1.ActivityUpdate]) error {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+
+	var lastSentUnixMs int64
+	first := true
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			update, newLastSent, err := s.buildActivityUpdate(lastSentUnixMs, first)
+			if err != nil {
+				return err
+			}
+			if err := resp.Send(update); err != nil {
+				return err
+			}
+			lastSentUnixMs = newLastSent
+			first = false
+		}
+	}
+}
+
+func (s *BackrestHandler) buildActivityUpdate(sinceUnixMs int64, full bool) (*v1.ActivityUpdate, int64, error) {
+	cfg, err := s.config.Get()
+	if err != nil {
+		return nil, sinceUnixMs, fmt.Errorf("failed to get config: %w", err)
+	}
+
+	samples, supported := s.activitySampler.Snapshot()
+
+	newLastSent := sinceUnixMs
+	if len(samples) > 0 {
+		newLastSent = samples[len(samples)-1].UnixTimeMs
+	}
+
+	toSend := samples
+	if !full {
+		toSend = nil
+		for _, sm := range samples {
+			if sm.UnixTimeMs > sinceUnixMs {
+				toSend = append(toSend, sm)
+			}
+		}
+	}
+	pbSamples := make([]*v1.ThroughputSample, 0, len(toSend))
+	for _, sm := range toSend {
+		pbSamples = append(pbSamples, &v1.ThroughputSample{
+			UnixTimeMs:        sm.UnixTimeMs,
+			SourceReadBps:     sm.SourceReadBps,
+			NetTxBps:          sm.NetTxBps,
+			NetRxBps:          sm.NetRxBps,
+			ResticCpuCores:    sm.ResticCPUCores,
+			BackupProgressBps: sm.BackupProgressBps,
+		})
+	}
+
+	// Classify over the trailing ~30s of the full window, independent of what's actually being
+	// sent to this particular client on this tick.
+	classifyWindow := samples
+	if len(classifyWindow) > 30 {
+		classifyWindow = classifyWindow[len(classifyWindow)-30:]
+	}
+
+	running, err := s.getActiveTasks(cfg.Instance)
+	if err != nil {
+		return nil, sinceUnixMs, err
+	}
+
+	return &v1.ActivityUpdate{
+		Pause:            cfg.GetPauseState(),
+		Running:          running,
+		Upcoming:         s.getUpcomingTasks(),
+		Samples:          pbSamples,
+		MetricsSupported: supported,
+		Bottleneck:       bottleneckToProto(activity.Classify(classifyWindow)),
+	}, newLastSent, nil
+}
+
+func (s *BackrestHandler) getActiveTasks(instance string) ([]*v1.ActiveTask, error) {
+	var out []*v1.ActiveTask
+	err := s.oplog.Query(oplog.Query{}.SetInstanceID(instance), func(op *v1.Operation) error {
+		if op.GetStatus() != v1.OperationStatus_STATUS_INPROGRESS {
+			return nil
+		}
+		out = append(out, &v1.ActiveTask{
+			OperationId: op.Id,
+			TaskName:    operationTaskName(op),
+			PlanId:      op.PlanId,
+			RepoId:      op.RepoId,
+			StartUnixMs: op.UnixTimeStartMs,
+		})
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("query running tasks: %w", err)
+	}
+	return out, nil
+}
+
+func (s *BackrestHandler) getUpcomingTasks() []*v1.UpcomingTask {
+	upcoming := s.orchestrator.GetUpcomingTasks()
+	out := make([]*v1.UpcomingTask, 0, len(upcoming))
+	for _, t := range upcoming {
+		out = append(out, &v1.UpcomingTask{
+			TaskName:    t.TaskName,
+			PlanId:      t.PlanID,
+			RepoId:      t.RepoID,
+			RunAtUnixMs: t.RunAt.UnixMilli(),
+			OperationId: t.OpID,
+		})
+	}
+	return out
+}
+
+func operationTaskName(op *v1.Operation) string {
+	switch op.GetOp().(type) {
+	case *v1.Operation_OperationBackup:
+		return "backup"
+	case *v1.Operation_OperationPrune:
+		return "prune"
+	case *v1.Operation_OperationCheck:
+		return "check"
+	case *v1.Operation_OperationForget:
+		return "forget"
+	case *v1.Operation_OperationRestore:
+		return "restore"
+	case *v1.Operation_OperationRunCommand:
+		return "run command"
+	case *v1.Operation_OperationIndexSnapshot:
+		return "index snapshots"
+	case *v1.Operation_OperationStats:
+		return "stats"
+	default:
+		return "task"
+	}
+}
+
+func bottleneckToProto(k activity.BottleneckKind) v1.Bottleneck {
+	switch k {
+	case activity.BottleneckUnconstrained:
+		return v1.Bottleneck_BOTTLENECK_UNCONSTRAINED
+	case activity.BottleneckCPU:
+		return v1.Bottleneck_BOTTLENECK_CPU
+	case activity.BottleneckNetwork:
+		return v1.Bottleneck_BOTTLENECK_NETWORK
+	case activity.BottleneckSourceIO:
+		return v1.Bottleneck_BOTTLENECK_SOURCE_IO
+	default:
+		return v1.Bottleneck_BOTTLENECK_UNKNOWN
+	}
+}
+
 func (s *BackrestHandler) ClearHistory(ctx context.Context, req *connect.Request[v1.ClearHistoryRequest]) (*connect.Response[emptypb.Empty], error) {
 	var err error
 	var ids []int64
@@ -966,6 +1128,128 @@ func (s *BackrestHandler) PathAutocomplete(ctx context.Context, path *connect.Re
 	}
 
 	return connect.NewResponse(&types.StringList{Values: paths}), nil
+}
+
+const defaultForecastMaxPerTask = 50
+
+// GetScheduleForecast returns, for every enabled plan/repo task, the occurrences its schedule
+// would produce within [from_unix_ms, until_unix_ms), so the UI can preview collisions across
+// plans without waiting for them to actually happen.
+func (s *BackrestHandler) GetScheduleForecast(ctx context.Context, req *connect.Request[v1.ScheduleForecastRequest]) (*connect.Response[v1.ScheduleForecastResponse], error) {
+	cfg, err := s.config.Get()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get config: %w", err)
+	}
+	if req.Msg.UntilUnixMs == 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("until_unix_ms is required"))
+	}
+
+	from := time.Now()
+	if req.Msg.FromUnixMs != 0 {
+		from = time.UnixMilli(req.Msg.FromUnixMs)
+	}
+	until := time.UnixMilli(req.Msg.UntilUnixMs)
+
+	maxPerTask := int(req.Msg.MaxPerTask)
+	if maxPerTask <= 0 {
+		maxPerTask = defaultForecastMaxPerTask
+	}
+
+	repoByID := map[string]*v1.Repo{}
+	for _, r := range cfg.Repos {
+		repoByID[r.Id] = r
+	}
+
+	var tasks []*v1.ForecastedTask
+	addTask := func(taskName, taskType, planID, repoID string, sched *v1.Schedule, lastRan time.Time) {
+		occ := protoutil.ForecastSchedule(sched, lastRan, from, until, maxPerTask)
+		if len(occ) == 0 {
+			return
+		}
+		occMs := make([]int64, len(occ))
+		for i, t := range occ {
+			occMs[i] = t.UnixMilli()
+		}
+		tasks = append(tasks, &v1.ForecastedTask{
+			TaskName:          taskName,
+			TaskType:          taskType,
+			PlanId:            planID,
+			RepoId:            repoID,
+			OccurrencesUnixMs: occMs,
+		})
+	}
+
+	isBackupOp := func(op *v1.Operation) bool {
+		b, ok := op.Op.(*v1.Operation_OperationBackup)
+		return ok && !b.OperationBackup.GetDryRun()
+	}
+
+	for _, plan := range cfg.Plans {
+		if plan.GetDisabled() || plan.Schedule == nil {
+			continue
+		}
+		repo := repoByID[plan.Repo]
+		if repo == nil || repo.GetDisabled() {
+			continue
+		}
+		lastRan := s.lastCompletedOpTime(cfg.Instance, repo.GetGuid(), plan.Id, isBackupOp, true)
+		addTask(fmt.Sprintf("backup for plan %q", plan.Id), "backup", plan.Id, repo.Id, plan.Schedule, lastRan)
+	}
+
+	for _, repo := range cfg.Repos {
+		if repo.GetDisabled() || repo.GetOriginInstanceId() != "" {
+			continue
+		}
+		isPruneOp := func(op *v1.Operation) bool { _, ok := op.Op.(*v1.Operation_OperationPrune); return ok }
+		isCheckOp := func(op *v1.Operation) bool { _, ok := op.Op.(*v1.Operation_OperationCheck); return ok }
+		isForgetOp := func(op *v1.Operation) bool { _, ok := op.Op.(*v1.Operation_OperationForget); return ok }
+
+		if sched := repo.GetPrunePolicy().GetSchedule(); sched != nil {
+			lastRan := s.lastCompletedOpTime(cfg.Instance, repo.GetGuid(), "", isPruneOp, false)
+			addTask(fmt.Sprintf("prune repo %q", repo.Id), "prune", "", repo.Id, sched, lastRan)
+		}
+		if sched := repo.GetCheckPolicy().GetSchedule(); sched != nil {
+			lastRan := s.lastCompletedOpTime(cfg.Instance, repo.GetGuid(), "", isCheckOp, false)
+			addTask(fmt.Sprintf("check for repo %q", repo.Id), "check", "", repo.Id, sched, lastRan)
+		}
+		if sched := repo.GetForgetPolicy().GetSchedule(); sched != nil {
+			lastRan := s.lastCompletedOpTime(cfg.Instance, repo.GetGuid(), "", isForgetOp, false)
+			addTask(fmt.Sprintf("scheduled forget for repo %q", repo.Id), "forget", "", repo.Id, sched, lastRan)
+		}
+	}
+
+	return connect.NewResponse(&v1.ScheduleForecastResponse{Tasks: tasks}), nil
+}
+
+// lastCompletedOpTime mirrors the lastRan derivation each scheduled task's own Next() method
+// uses (see BackupTask/PruneTask/CheckTask/ScheduledForgetTask), so forecasts start from the same
+// baseline the real orchestrator would use. alwaysDefaultToNow matches BackupTask (defaults to
+// "now" whenever no matching op is found); the repo-policy tasks instead only default to "now"
+// when no backup has ever run either, otherwise they stay at the zero time (i.e. "overdue now").
+func (s *BackrestHandler) lastCompletedOpTime(instance, repoGUID, planID string, matchOp func(*v1.Operation) bool, alwaysDefaultToNow bool) time.Time {
+	var lastRan time.Time
+	var foundBackup bool
+	q := oplog.Query{}.SetInstanceID(instance).SetRepoGUID(repoGUID).SetReversed(true)
+	if planID != "" {
+		q = q.SetPlanID(planID)
+	}
+	s.oplog.Query(q, func(op *v1.Operation) error {
+		if op.Status == v1.OperationStatus_STATUS_PENDING || op.Status == v1.OperationStatus_STATUS_SYSTEM_CANCELLED {
+			return nil
+		}
+		if matchOp(op) && op.UnixTimeEndMs != 0 {
+			lastRan = time.UnixMilli(op.UnixTimeEndMs)
+			return oplog.ErrStopIteration
+		}
+		if _, ok := op.Op.(*v1.Operation_OperationBackup); ok {
+			foundBackup = true
+		}
+		return nil
+	})
+	if lastRan.IsZero() && (alwaysDefaultToNow || !foundBackup) {
+		lastRan = time.Now()
+	}
+	return lastRan
 }
 
 func (s *BackrestHandler) GetSummaryDashboard(ctx context.Context, req *connect.Request[emptypb.Empty]) (*connect.Response[v1.SummaryDashboardResponse], error) {

@@ -4,7 +4,7 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { ConfigSchema, Multihost_Permission, PauseStateSchema, Repo } from "./config_pb";
+import type { ConfigSchema, Multihost_Permission, PauseState, PauseStateSchema, Repo } from "./config_pb";
 import { file_v1_config } from "./config_pb";
 import type { ResticSnapshotListSchema } from "./restic_pb";
 import { file_v1_restic } from "./restic_pb";
@@ -21,7 +21,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file v1/service.proto.
  */
 export const file_v1_service: GenFile = /*@__PURE__*/
-  fileDesc("ChB2MS9zZXJ2aWNlLnByb3RvEgJ2MSIvCg1CYWNrdXBSZXF1ZXN0Eg0KBXZhbHVlGAEgASgJEg8KB2RyeV9ydW4YAiABKAgiYgoQU2V0UGF1c2VkUmVxdWVzdBIOCgZwYXVzZWQYASABKAgSGAoQZHVyYXRpb25fc2Vjb25kcxgCIAEoAxIOCgZyZWFzb24YAyABKAkSFAoMc3RvcF9ydW5uaW5nGAQgASgIIr8CCgpPcFNlbGVjdG9yEgsKA2lkcxgBIAMoAxIYCgtpbnN0YW5jZV9pZBgGIAEoCUgAiAEBEiQKF29yaWdpbmFsX2luc3RhbmNlX2tleWlkGAggASgJSAGIAQESFgoJcmVwb19ndWlkGAcgASgJSAKIAQESFAoHcGxhbl9pZBgDIAEoCUgDiAEBEhgKC3NuYXBzaG90X2lkGAQgASgJSASIAQESFAoHZmxvd19pZBgFIAEoA0gFiAEBEhYKCW1vZG5vX2d0ZRgJIAEoA0gGiAEBQg4KDF9pbnN0YW5jZV9pZEIaChhfb3JpZ2luYWxfaW5zdGFuY2Vfa2V5aWRCDAoKX3JlcG9fZ3VpZEIKCghfcGxhbl9pZEIOCgxfc25hcHNob3RfaWRCCgoIX2Zsb3dfaWRCDAoKX21vZG5vX2d0ZSJkChBTZXR1cFNmdHBSZXF1ZXN0EgwKBGhvc3QYASABKAkSDAoEcG9ydBgCIAEoCRIQCgh1c2VybmFtZRgDIAEoCRIVCghwYXNzd29yZBgEIAEoCUgAiAEBQgsKCV9wYXNzd29yZCJiChFTZXR1cFNmdHBSZXNwb25zZRISCgpwdWJsaWNfa2V5GAEgASgJEhAKCGtleV9wYXRoGAIgASgJEhgKEGtub3duX2hvc3RzX3BhdGgYAyABKAkSDQoFZXJyb3IYBCABKAkiMAoWQ2hlY2tSZXBvRXhpc3RzUmVxdWVzdBIWCgRyZXBvGAEgASgLMggudjEuUmVwbyJUChdDaGVja1JlcG9FeGlzdHNSZXNwb25zZRIOCgZleGlzdHMYASABKAgSDQoFZXJyb3IYAiABKAkSGgoSaG9zdF9rZXlfdW50cnVzdGVkGAUgASgIIigKDkFkZFJlcG9SZXF1ZXN0EhYKBHJlcG8YASABKAsyCC52MS5SZXBvItIBChFEb1JlcG9UYXNrUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEigKBHRhc2sYAiABKA4yGi52MS5Eb1JlcG9UYXNrUmVxdWVzdC5UYXNrIoEBCgRUYXNrEg0KCVRBU0tfTk9ORRAAEhgKFFRBU0tfSU5ERVhfU05BUFNIT1RTEAESDgoKVEFTS19QUlVORRACEg4KClRBU0tfQ0hFQ0sQAxIOCgpUQVNLX1NUQVRTEAQSDwoLVEFTS19VTkxPQ0sQBRIPCgtUQVNLX0ZPUkdFVBAGIkwKE0NsZWFySGlzdG9yeVJlcXVlc3QSIAoIc2VsZWN0b3IYASABKAsyDi52MS5PcFNlbGVjdG9yEhMKC29ubHlfZmFpbGVkGAIgASgIIkYKDUZvcmdldFJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIPCgdwbGFuX2lkGAIgASgJEhMKC3NuYXBzaG90X2lkGAMgASgJIjgKFExpc3RTbmFwc2hvdHNSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSDwoHcGxhbl9pZBgCIAEoCSJIChRHZXRPcGVyYXRpb25zUmVxdWVzdBIgCghzZWxlY3RvchgBIAEoCzIOLnYxLk9wU2VsZWN0b3ISDgoGbGFzdF9uGAIgASgDIm0KFlJlc3RvcmVTbmFwc2hvdFJlcXVlc3QSDwoHcGxhbl9pZBgBIAEoCRIPCgdyZXBvX2lkGAUgASgJEhMKC3NuYXBzaG90X2lkGAIgASgJEgwKBHBhdGgYAyABKAkSDgoGdGFyZ2V0GAQgASgJIlAKGExpc3RTbmFwc2hvdEZpbGVzUmVxdWVzdBIRCglyZXBvX2d1aWQYASABKAkSEwoLc25hcHNob3RfaWQYAiABKAkSDAoEcGF0aBgDIAEoCSJHChlMaXN0U25hcHNob3RGaWxlc1Jlc3BvbnNlEgwKBHBhdGgYASABKAkSHAoHZW50cmllcxgCIAMoCzILLnYxLkxzRW50cnkiHQoOTG9nRGF0YVJlcXVlc3QSCwoDcmVmGAEgASgJIjkKFUdldERvd25sb2FkVVJMUmVxdWVzdBINCgVvcF9pZBgBIAEoAxIRCglmaWxlX3BhdGgYAiABKAkilgEKB0xzRW50cnkSDAoEbmFtZRgBIAEoCRIMCgR0eXBlGAIgASgJEgwKBHBhdGgYAyABKAkSCwoDdWlkGAQgASgDEgsKA2dpZBgFIAEoAxIMCgRzaXplGAYgASgDEgwKBG1vZGUYByABKAMSDQoFbXRpbWUYCCABKAkSDQoFYXRpbWUYCSABKAkSDQoFY3RpbWUYCiABKAkiNQoRUnVuQ29tbWFuZFJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIPCgdjb21tYW5kGAIgASgJIrUFChhTdW1tYXJ5RGFzaGJvYXJkUmVzcG9uc2USPAoOcmVwb19zdW1tYXJpZXMYASADKAsyJC52MS5TdW1tYXJ5RGFzaGJvYXJkUmVzcG9uc2UuU3VtbWFyeRI8Cg5wbGFuX3N1bW1hcmllcxgCIAMoCzIkLnYxLlN1bW1hcnlEYXNoYm9hcmRSZXNwb25zZS5TdW1tYXJ5EhMKC2NvbmZpZ19wYXRoGAogASgJEhEKCWRhdGFfcGF0aBgLIAEoCRruAgoHU3VtbWFyeRIKCgJpZBgBIAEoCRIdChViYWNrdXBzX2ZhaWxlZF8zMGRheXMYAiABKAMSIwobYmFja3Vwc193YXJuaW5nX2xhc3RfMzBkYXlzGAMgASgDEiMKG2JhY2t1cHNfc3VjY2Vzc19sYXN0XzMwZGF5cxgEIAEoAxIhChlieXRlc19zY2FubmVkX2xhc3RfMzBkYXlzGAUgASgDEh8KF2J5dGVzX2FkZGVkX2xhc3RfMzBkYXlzGAYgASgDEhcKD3RvdGFsX3NuYXBzaG90cxgHIAEoAxIZChFieXRlc19zY2FubmVkX2F2ZxgIIAEoAxIXCg9ieXRlc19hZGRlZF9hdmcYCSABKAMSGwoTbmV4dF9iYWNrdXBfdGltZV9tcxgKIAEoAxJACg5yZWNlbnRfYmFja3VwcxgLIAEoCzIoLnYxLlN1bW1hcnlEYXNoYm9hcmRSZXNwb25zZS5CYWNrdXBDaGFydBqDAQoLQmFja3VwQ2hhcnQSDwoHZmxvd19pZBgBIAMoAxIUCgx0aW1lc3RhbXBfbXMYAiADKAMSEwoLZHVyYXRpb25fbXMYAyADKAMSIwoGc3RhdHVzGAQgAygOMhMudjEuT3BlcmF0aW9uU3RhdHVzEhMKC2J5dGVzX2FkZGVkGAUgAygDIoIBChtHZW5lcmF0ZVBhaXJpbmdUb2tlblJlcXVlc3QSDQoFbGFiZWwYASABKAkSEwoLdHRsX3NlY29uZHMYAiABKAMSEAoIbWF4X3VzZXMYAyABKAUSLQoLcGVybWlzc2lvbnMYBCADKAsyGC52MS5NdWx0aWhvc3QuUGVybWlzc2lvbiItChxHZW5lcmF0ZVBhaXJpbmdUb2tlblJlc3BvbnNlEg0KBXRva2VuGAEgASgJMqMLCghCYWNrcmVzdBIxCglHZXRDb25maWcSFi5nb29nbGUucHJvdG9idWYuRW1wdHkaCi52MS5Db25maWciABIlCglTZXRDb25maWcSCi52MS5Db25maWcaCi52MS5Db25maWciABI6CglTZXR1cFNmdHASFC52MS5TZXR1cFNmdHBSZXF1ZXN0GhUudjEuU2V0dXBTZnRwUmVzcG9uc2UiABJMCg9DaGVja1JlcG9FeGlzdHMSGi52MS5DaGVja1JlcG9FeGlzdHNSZXF1ZXN0GhsudjEuQ2hlY2tSZXBvRXhpc3RzUmVzcG9uc2UiABIrCgdBZGRSZXBvEhIudjEuQWRkUmVwb1JlcXVlc3QaCi52MS5Db25maWciABIuCgpSZW1vdmVSZXBvEhIudHlwZXMuU3RyaW5nVmFsdWUaCi52MS5Db25maWciABJEChJHZXRPcGVyYXRpb25FdmVudHMSFi5nb29nbGUucHJvdG9idWYuRW1wdHkaEi52MS5PcGVyYXRpb25FdmVudCIAMAESPgoNR2V0T3BlcmF0aW9ucxIYLnYxLkdldE9wZXJhdGlvbnNSZXF1ZXN0GhEudjEuT3BlcmF0aW9uTGlzdCIAEkMKDUxpc3RTbmFwc2hvdHMSGC52MS5MaXN0U25hcHNob3RzUmVxdWVzdBoWLnYxLlJlc3RpY1NuYXBzaG90TGlzdCIAElIKEUxpc3RTbmFwc2hvdEZpbGVzEhwudjEuTGlzdFNuYXBzaG90RmlsZXNSZXF1ZXN0Gh0udjEuTGlzdFNuYXBzaG90RmlsZXNSZXNwb25zZSIAEjUKBkJhY2t1cBIRLnYxLkJhY2t1cFJlcXVlc3QaFi5nb29nbGUucHJvdG9idWYuRW1wdHkiABI9CgpEb1JlcG9UYXNrEhUudjEuRG9SZXBvVGFza1JlcXVlc3QaFi5nb29nbGUucHJvdG9idWYuRW1wdHkiABI1CgZGb3JnZXQSES52MS5Gb3JnZXRSZXF1ZXN0GhYuZ29vZ2xlLnByb3RvYnVmLkVtcHR5IgASPwoHUmVzdG9yZRIaLnYxLlJlc3RvcmVTbmFwc2hvdFJlcXVlc3QaFi5nb29nbGUucHJvdG9idWYuRW1wdHkiABI1CgZDYW5jZWwSES50eXBlcy5JbnQ2NFZhbHVlGhYuZ29vZ2xlLnByb3RvYnVmLkVtcHR5IgASMwoJU2V0UGF1c2VkEhQudjEuU2V0UGF1c2VkUmVxdWVzdBoOLnYxLlBhdXNlU3RhdGUiABI0CgdHZXRMb2dzEhIudjEuTG9nRGF0YVJlcXVlc3QaES50eXBlcy5CeXRlc1ZhbHVlIgAwARI4CgpSdW5Db21tYW5kEhUudjEuUnVuQ29tbWFuZFJlcXVlc3QaES50eXBlcy5JbnQ2NFZhbHVlIgASQQoOR2V0RG93bmxvYWRVUkwSGS52MS5HZXREb3dubG9hZFVSTFJlcXVlc3QaEi50eXBlcy5TdHJpbmdWYWx1ZSIAEkEKDENsZWFySGlzdG9yeRIXLnYxLkNsZWFySGlzdG9yeVJlcXVlc3QaFi5nb29nbGUucHJvdG9idWYuRW1wdHkiABI7ChBQYXRoQXV0b2NvbXBsZXRlEhIudHlwZXMuU3RyaW5nVmFsdWUaES50eXBlcy5TdHJpbmdMaXN0IgASTQoTR2V0U3VtbWFyeURhc2hib2FyZBIWLmdvb2dsZS5wcm90b2J1Zi5FbXB0eRocLnYxLlN1bW1hcnlEYXNoYm9hcmRSZXNwb25zZSIAElsKFEdlbmVyYXRlUGFpcmluZ1Rva2VuEh8udjEuR2VuZXJhdGVQYWlyaW5nVG9rZW5SZXF1ZXN0GiAudjEuR2VuZXJhdGVQYWlyaW5nVG9rZW5SZXNwb25zZSIAQixaKmdpdGh1Yi5jb20vZ2FyZXRoZ2VvcmdlL2JhY2tyZXN0L2dlbi9nby92MWIGcHJvdG8z", [file_v1_config, file_v1_restic, file_v1_operations, file_types_value, file_google_protobuf_empty, file_google_api_annotations]);
+  fileDesc("ChB2MS9zZXJ2aWNlLnByb3RvEgJ2MSIvCg1CYWNrdXBSZXF1ZXN0Eg0KBXZhbHVlGAEgASgJEg8KB2RyeV9ydW4YAiABKAgiYgoQU2V0UGF1c2VkUmVxdWVzdBIOCgZwYXVzZWQYASABKAgSGAoQZHVyYXRpb25fc2Vjb25kcxgCIAEoAxIOCgZyZWFzb24YAyABKAkSFAoMc3RvcF9ydW5uaW5nGAQgASgIIm4KCkFjdGl2ZVRhc2sSFAoMb3BlcmF0aW9uX2lkGAEgASgDEhEKCXRhc2tfbmFtZRgCIAEoCRIPCgdwbGFuX2lkGAMgASgJEg8KB3JlcG9faWQYBCABKAkSFQoNc3RhcnRfdW5peF9tcxgFIAEoAyJxCgxVcGNvbWluZ1Rhc2sSEQoJdGFza19uYW1lGAEgASgJEg8KB3BsYW5faWQYAiABKAkSDwoHcmVwb19pZBgDIAEoCRIWCg5ydW5fYXRfdW5peF9tcxgEIAEoAxIUCgxvcGVyYXRpb25faWQYBSABKAMioAEKEFRocm91Z2hwdXRTYW1wbGUSFAoMdW5peF90aW1lX21zGAEgASgDEhcKD3NvdXJjZV9yZWFkX2JwcxgCIAEoARISCgpuZXRfdHhfYnBzGAMgASgBEhIKCm5ldF9yeF9icHMYBCABKAESGAoQcmVzdGljX2NwdV9jb3JlcxgFIAEoARIbChNiYWNrdXBfcHJvZ3Jlc3NfYnBzGAYgASgBItoBCg5BY3Rpdml0eVVwZGF0ZRIdCgVwYXVzZRgBIAEoCzIOLnYxLlBhdXNlU3RhdGUSHwoHcnVubmluZxgCIAMoCzIOLnYxLkFjdGl2ZVRhc2sSIgoIdXBjb21pbmcYAyADKAsyEC52MS5VcGNvbWluZ1Rhc2sSJQoHc2FtcGxlcxgEIAMoCzIULnYxLlRocm91Z2hwdXRTYW1wbGUSGQoRbWV0cmljc19zdXBwb3J0ZWQYBSABKAgSIgoKYm90dGxlbmVjaxgGIAEoDjIOLnYxLkJvdHRsZW5lY2siXAoXU2NoZWR1bGVGb3JlY2FzdFJlcXVlc3QSFAoMZnJvbV91bml4X21zGAEgASgDEhUKDXVudGlsX3VuaXhfbXMYAiABKAMSFAoMbWF4X3Blcl90YXNrGAMgASgFInUKDkZvcmVjYXN0ZWRUYXNrEhEKCXRhc2tfbmFtZRgBIAEoCRIRCgl0YXNrX3R5cGUYAiABKAkSDwoHcGxhbl9pZBgDIAEoCRIPCgdyZXBvX2lkGAQgASgJEhsKE29jY3VycmVuY2VzX3VuaXhfbXMYBSADKAMiPQoYU2NoZWR1bGVGb3JlY2FzdFJlc3BvbnNlEiEKBXRhc2tzGAEgAygLMhIudjEuRm9yZWNhc3RlZFRhc2sivwIKCk9wU2VsZWN0b3ISCwoDaWRzGAEgAygDEhgKC2luc3RhbmNlX2lkGAYgASgJSACIAQESJAoXb3JpZ2luYWxfaW5zdGFuY2Vfa2V5aWQYCCABKAlIAYgBARIWCglyZXBvX2d1aWQYByABKAlIAogBARIUCgdwbGFuX2lkGAMgASgJSAOIAQESGAoLc25hcHNob3RfaWQYBCABKAlIBIgBARIUCgdmbG93X2lkGAUgASgDSAWIAQESFgoJbW9kbm9fZ3RlGAkgASgDSAaIAQFCDgoMX2luc3RhbmNlX2lkQhoKGF9vcmlnaW5hbF9pbnN0YW5jZV9rZXlpZEIMCgpfcmVwb19ndWlkQgoKCF9wbGFuX2lkQg4KDF9zbmFwc2hvdF9pZEIKCghfZmxvd19pZEIMCgpfbW9kbm9fZ3RlImQKEFNldHVwU2Z0cFJlcXVlc3QSDAoEaG9zdBgBIAEoCRIMCgRwb3J0GAIgASgJEhAKCHVzZXJuYW1lGAMgASgJEhUKCHBhc3N3b3JkGAQgASgJSACIAQFCCwoJX3Bhc3N3b3JkImIKEVNldHVwU2Z0cFJlc3BvbnNlEhIKCnB1YmxpY19rZXkYASABKAkSEAoIa2V5X3BhdGgYAiABKAkSGAoQa25vd25faG9zdHNfcGF0aBgDIAEoCRINCgVlcnJvchgEIAEoCSIwChZDaGVja1JlcG9FeGlzdHNSZXF1ZXN0EhYKBHJlcG8YASABKAsyCC52MS5SZXBvIlQKF0NoZWNrUmVwb0V4aXN0c1Jlc3BvbnNlEg4KBmV4aXN0cxgBIAEoCBINCgVlcnJvchgCIAEoCRIaChJob3N0X2tleV91bnRydXN0ZWQYBSABKAgiKAoOQWRkUmVwb1JlcXVlc3QSFgoEcmVwbxgBIAEoCzIILnYxLlJlcG8i0gEKEURvUmVwb1Rhc2tSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSKAoEdGFzaxgCIAEoDjIaLnYxLkRvUmVwb1Rhc2tSZXF1ZXN0LlRhc2sigQEKBFRhc2sSDQoJVEFTS19OT05FEAASGAoUVEFTS19JTkRFWF9TTkFQU0hPVFMQARIOCgpUQVNLX1BSVU5FEAISDgoKVEFTS19DSEVDSxADEg4KClRBU0tfU1RBVFMQBBIPCgtUQVNLX1VOTE9DSxAFEg8KC1RBU0tfRk9SR0VUEAYiTAoTQ2xlYXJIaXN0b3J5UmVxdWVzdBIgCghzZWxlY3RvchgBIAEoCzIOLnYxLk9wU2VsZWN0b3ISEwoLb25seV9mYWlsZWQYAiABKAgiRgoNRm9yZ2V0UmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEg8KB3BsYW5faWQYAiABKAkSEwoLc25hcHNob3RfaWQYAyABKAkiOAoUTGlzdFNuYXBzaG90c1JlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIPCgdwbGFuX2lkGAIgASgJIkgKFEdldE9wZXJhdGlvbnNSZXF1ZXN0EiAKCHNlbGVjdG9yGAEgASgLMg4udjEuT3BTZWxlY3RvchIOCgZsYXN0X24YAiABKAMibQoWUmVzdG9yZVNuYXBzaG90UmVxdWVzdBIPCgdwbGFuX2lkGAEgASgJEg8KB3JlcG9faWQYBSABKAkSEwoLc25hcHNob3RfaWQYAiABKAkSDAoEcGF0aBgDIAEoCRIOCgZ0YXJnZXQYBCABKAkiUAoYTGlzdFNuYXBzaG90RmlsZXNSZXF1ZXN0EhEKCXJlcG9fZ3VpZBgBIAEoCRITCgtzbmFwc2hvdF9pZBgCIAEoCRIMCgRwYXRoGAMgASgJIkcKGUxpc3RTbmFwc2hvdEZpbGVzUmVzcG9uc2USDAoEcGF0aBgBIAEoCRIcCgdlbnRyaWVzGAIgAygLMgsudjEuTHNFbnRyeSIdCg5Mb2dEYXRhUmVxdWVzdBILCgNyZWYYASABKAkiOQoVR2V0RG93bmxvYWRVUkxSZXF1ZXN0Eg0KBW9wX2lkGAEgASgDEhEKCWZpbGVfcGF0aBgCIAEoCSKWAQoHTHNFbnRyeRIMCgRuYW1lGAEgASgJEgwKBHR5cGUYAiABKAkSDAoEcGF0aBgDIAEoCRILCgN1aWQYBCABKAMSCwoDZ2lkGAUgASgDEgwKBHNpemUYBiABKAMSDAoEbW9kZRgHIAEoAxINCgVtdGltZRgIIAEoCRINCgVhdGltZRgJIAEoCRINCgVjdGltZRgKIAEoCSI1ChFSdW5Db21tYW5kUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEg8KB2NvbW1hbmQYAiABKAkitQUKGFN1bW1hcnlEYXNoYm9hcmRSZXNwb25zZRI8Cg5yZXBvX3N1bW1hcmllcxgBIAMoCzIkLnYxLlN1bW1hcnlEYXNoYm9hcmRSZXNwb25zZS5TdW1tYXJ5EjwKDnBsYW5fc3VtbWFyaWVzGAIgAygLMiQudjEuU3VtbWFyeURhc2hib2FyZFJlc3BvbnNlLlN1bW1hcnkSEwoLY29uZmlnX3BhdGgYCiABKAkSEQoJZGF0YV9wYXRoGAsgASgJGu4CCgdTdW1tYXJ5EgoKAmlkGAEgASgJEh0KFWJhY2t1cHNfZmFpbGVkXzMwZGF5cxgCIAEoAxIjChtiYWNrdXBzX3dhcm5pbmdfbGFzdF8zMGRheXMYAyABKAMSIwobYmFja3Vwc19zdWNjZXNzX2xhc3RfMzBkYXlzGAQgASgDEiEKGWJ5dGVzX3NjYW5uZWRfbGFzdF8zMGRheXMYBSABKAMSHwoXYnl0ZXNfYWRkZWRfbGFzdF8zMGRheXMYBiABKAMSFwoPdG90YWxfc25hcHNob3RzGAcgASgDEhkKEWJ5dGVzX3NjYW5uZWRfYXZnGAggASgDEhcKD2J5dGVzX2FkZGVkX2F2ZxgJIAEoAxIbChNuZXh0X2JhY2t1cF90aW1lX21zGAogASgDEkAKDnJlY2VudF9iYWNrdXBzGAsgASgLMigudjEuU3VtbWFyeURhc2hib2FyZFJlc3BvbnNlLkJhY2t1cENoYXJ0GoMBCgtCYWNrdXBDaGFydBIPCgdmbG93X2lkGAEgAygDEhQKDHRpbWVzdGFtcF9tcxgCIAMoAxITCgtkdXJhdGlvbl9tcxgDIAMoAxIjCgZzdGF0dXMYBCADKA4yEy52MS5PcGVyYXRpb25TdGF0dXMSEwoLYnl0ZXNfYWRkZWQYBSADKAMiggEKG0dlbmVyYXRlUGFpcmluZ1Rva2VuUmVxdWVzdBINCgVsYWJlbBgBIAEoCRITCgt0dGxfc2Vjb25kcxgCIAEoAxIQCghtYXhfdXNlcxgDIAEoBRItCgtwZXJtaXNzaW9ucxgEIAMoCzIYLnYxLk11bHRpaG9zdC5QZXJtaXNzaW9uIi0KHEdlbmVyYXRlUGFpcmluZ1Rva2VuUmVzcG9uc2USDQoFdG9rZW4YASABKAkqiAEKCkJvdHRsZW5lY2sSFgoSQk9UVExFTkVDS19VTktOT1dOEAASHAoYQk9UVExFTkVDS19VTkNPTlNUUkFJTkVEEAESEgoOQk9UVExFTkVDS19DUFUQAhIWChJCT1RUTEVORUNLX05FVFdPUksQAxIYChRCT1RUTEVORUNLX1NPVVJDRV9JTxAEMrwMCghCYWNrcmVzdBIxCglHZXRDb25maWcSFi5nb29nbGUucHJvdG9idWYuRW1wdHkaCi52MS5Db25maWciABIlCglTZXRDb25maWcSCi52MS5Db25maWcaCi52MS5Db25maWciABI6CglTZXR1cFNmdHASFC52MS5TZXR1cFNmdHBSZXF1ZXN0GhUudjEuU2V0dXBTZnRwUmVzcG9uc2UiABJMCg9DaGVja1JlcG9FeGlzdHMSGi52MS5DaGVja1JlcG9FeGlzdHNSZXF1ZXN0GhsudjEuQ2hlY2tSZXBvRXhpc3RzUmVzcG9uc2UiABIrCgdBZGRSZXBvEhIudjEuQWRkUmVwb1JlcXVlc3QaCi52MS5Db25maWciABIuCgpSZW1vdmVSZXBvEhIudHlwZXMuU3RyaW5nVmFsdWUaCi52MS5Db25maWciABJEChJHZXRPcGVyYXRpb25FdmVudHMSFi5nb29nbGUucHJvdG9idWYuRW1wdHkaEi52MS5PcGVyYXRpb25FdmVudCIAMAESPgoNR2V0T3BlcmF0aW9ucxIYLnYxLkdldE9wZXJhdGlvbnNSZXF1ZXN0GhEudjEuT3BlcmF0aW9uTGlzdCIAEkMKDUxpc3RTbmFwc2hvdHMSGC52MS5MaXN0U25hcHNob3RzUmVxdWVzdBoWLnYxLlJlc3RpY1NuYXBzaG90TGlzdCIAElIKEUxpc3RTbmFwc2hvdEZpbGVzEhwudjEuTGlzdFNuYXBzaG90RmlsZXNSZXF1ZXN0Gh0udjEuTGlzdFNuYXBzaG90RmlsZXNSZXNwb25zZSIAEjUKBkJhY2t1cBIRLnYxLkJhY2t1cFJlcXVlc3QaFi5nb29nbGUucHJvdG9idWYuRW1wdHkiABI9CgpEb1JlcG9UYXNrEhUudjEuRG9SZXBvVGFza1JlcXVlc3QaFi5nb29nbGUucHJvdG9idWYuRW1wdHkiABI1CgZGb3JnZXQSES52MS5Gb3JnZXRSZXF1ZXN0GhYuZ29vZ2xlLnByb3RvYnVmLkVtcHR5IgASPwoHUmVzdG9yZRIaLnYxLlJlc3RvcmVTbmFwc2hvdFJlcXVlc3QaFi5nb29nbGUucHJvdG9idWYuRW1wdHkiABI1CgZDYW5jZWwSES50eXBlcy5JbnQ2NFZhbHVlGhYuZ29vZ2xlLnByb3RvYnVmLkVtcHR5IgASMwoJU2V0UGF1c2VkEhQudjEuU2V0UGF1c2VkUmVxdWVzdBoOLnYxLlBhdXNlU3RhdGUiABJDChFHZXRBY3Rpdml0eVN0cmVhbRIWLmdvb2dsZS5wcm90b2J1Zi5FbXB0eRoSLnYxLkFjdGl2aXR5VXBkYXRlIgAwARJSChNHZXRTY2hlZHVsZUZvcmVjYXN0EhsudjEuU2NoZWR1bGVGb3JlY2FzdFJlcXVlc3QaHC52MS5TY2hlZHVsZUZvcmVjYXN0UmVzcG9uc2UiABI0CgdHZXRMb2dzEhIudjEuTG9nRGF0YVJlcXVlc3QaES50eXBlcy5CeXRlc1ZhbHVlIgAwARI4CgpSdW5Db21tYW5kEhUudjEuUnVuQ29tbWFuZFJlcXVlc3QaES50eXBlcy5JbnQ2NFZhbHVlIgASQQoOR2V0RG93bmxvYWRVUkwSGS52MS5HZXREb3dubG9hZFVSTFJlcXVlc3QaEi50eXBlcy5TdHJpbmdWYWx1ZSIAEkEKDENsZWFySGlzdG9yeRIXLnYxLkNsZWFySGlzdG9yeVJlcXVlc3QaFi5nb29nbGUucHJvdG9idWYuRW1wdHkiABI7ChBQYXRoQXV0b2NvbXBsZXRlEhIudHlwZXMuU3RyaW5nVmFsdWUaES50eXBlcy5TdHJpbmdMaXN0IgASTQoTR2V0U3VtbWFyeURhc2hib2FyZBIWLmdvb2dsZS5wcm90b2J1Zi5FbXB0eRocLnYxLlN1bW1hcnlEYXNoYm9hcmRSZXNwb25zZSIAElsKFEdlbmVyYXRlUGFpcmluZ1Rva2VuEh8udjEuR2VuZXJhdGVQYWlyaW5nVG9rZW5SZXF1ZXN0GiAudjEuR2VuZXJhdGVQYWlyaW5nVG9rZW5SZXNwb25zZSIAQixaKmdpdGh1Yi5jb20vZ2FyZXRoZ2VvcmdlL2JhY2tyZXN0L2dlbi9nby92MWIGcHJvdG8z", [file_v1_config, file_v1_restic, file_v1_operations, file_types_value, file_google_protobuf_empty, file_google_api_annotations]);
 
 /**
  * @generated from message v1.BackupRequest
@@ -88,6 +88,272 @@ export const SetPausedRequestSchema: GenMessage<SetPausedRequest> = /*@__PURE__*
   messageDesc(file_v1_service, 1);
 
 /**
+ * @generated from message v1.ActiveTask
+ */
+export type ActiveTask = Message<"v1.ActiveTask"> & {
+  /**
+   * @generated from field: int64 operation_id = 1;
+   */
+  operationId: bigint;
+
+  /**
+   * @generated from field: string task_name = 2;
+   */
+  taskName: string;
+
+  /**
+   * @generated from field: string plan_id = 3;
+   */
+  planId: string;
+
+  /**
+   * @generated from field: string repo_id = 4;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: int64 start_unix_ms = 5;
+   */
+  startUnixMs: bigint;
+};
+
+/**
+ * Describes the message v1.ActiveTask.
+ * Use `create(ActiveTaskSchema)` to create a new message.
+ */
+export const ActiveTaskSchema: GenMessage<ActiveTask> = /*@__PURE__*/
+  messageDesc(file_v1_service, 2);
+
+/**
+ * @generated from message v1.UpcomingTask
+ */
+export type UpcomingTask = Message<"v1.UpcomingTask"> & {
+  /**
+   * @generated from field: string task_name = 1;
+   */
+  taskName: string;
+
+  /**
+   * @generated from field: string plan_id = 2;
+   */
+  planId: string;
+
+  /**
+   * @generated from field: string repo_id = 3;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: int64 run_at_unix_ms = 4;
+   */
+  runAtUnixMs: bigint;
+
+  /**
+   * 0 if not yet materialized as a pending operation.
+   *
+   * @generated from field: int64 operation_id = 5;
+   */
+  operationId: bigint;
+};
+
+/**
+ * Describes the message v1.UpcomingTask.
+ * Use `create(UpcomingTaskSchema)` to create a new message.
+ */
+export const UpcomingTaskSchema: GenMessage<UpcomingTask> = /*@__PURE__*/
+  messageDesc(file_v1_service, 3);
+
+/**
+ * ThroughputSample is one point in the activity sampler's 1Hz ring buffer. See
+ * docs/plans/observability-phase-3-4.md for exactly what each field measures (and does not).
+ *
+ * @generated from message v1.ThroughputSample
+ */
+export type ThroughputSample = Message<"v1.ThroughputSample"> & {
+  /**
+   * @generated from field: int64 unix_time_ms = 1;
+   */
+  unixTimeMs: bigint;
+
+  /**
+   * true source read rate, from /proc/<pid>/io rchar.
+   *
+   * @generated from field: double source_read_bps = 2;
+   */
+  sourceReadBps: number;
+
+  /**
+   * repo egress; not a NAS measurement, see caveat in the roadmap doc.
+   *
+   * @generated from field: double net_tx_bps = 3;
+   */
+  netTxBps: number;
+
+  /**
+   * repo ingress; same caveat.
+   *
+   * @generated from field: double net_rx_bps = 4;
+   */
+  netRxBps: number;
+
+  /**
+   * fraction of one core; can exceed 1.0.
+   *
+   * @generated from field: double restic_cpu_cores = 5;
+   */
+  resticCpuCores: number;
+
+  /**
+   * restic's own progress rate; races ahead on unchanged files.
+   *
+   * @generated from field: double backup_progress_bps = 6;
+   */
+  backupProgressBps: number;
+};
+
+/**
+ * Describes the message v1.ThroughputSample.
+ * Use `create(ThroughputSampleSchema)` to create a new message.
+ */
+export const ThroughputSampleSchema: GenMessage<ThroughputSample> = /*@__PURE__*/
+  messageDesc(file_v1_service, 4);
+
+/**
+ * @generated from message v1.ActivityUpdate
+ */
+export type ActivityUpdate = Message<"v1.ActivityUpdate"> & {
+  /**
+   * @generated from field: v1.PauseState pause = 1;
+   */
+  pause?: PauseState;
+
+  /**
+   * @generated from field: repeated v1.ActiveTask running = 2;
+   */
+  running: ActiveTask[];
+
+  /**
+   * @generated from field: repeated v1.UpcomingTask upcoming = 3;
+   */
+  upcoming: UpcomingTask[];
+
+  /**
+   * full window on the first message, incremental after.
+   *
+   * @generated from field: repeated v1.ThroughputSample samples = 4;
+   */
+  samples: ThroughputSample[];
+
+  /**
+   * false on non-Linux builds; UI should hide CPU/network cards.
+   *
+   * @generated from field: bool metrics_supported = 5;
+   */
+  metricsSupported: boolean;
+
+  /**
+   * @generated from field: v1.Bottleneck bottleneck = 6;
+   */
+  bottleneck: Bottleneck;
+};
+
+/**
+ * Describes the message v1.ActivityUpdate.
+ * Use `create(ActivityUpdateSchema)` to create a new message.
+ */
+export const ActivityUpdateSchema: GenMessage<ActivityUpdate> = /*@__PURE__*/
+  messageDesc(file_v1_service, 5);
+
+/**
+ * @generated from message v1.ScheduleForecastRequest
+ */
+export type ScheduleForecastRequest = Message<"v1.ScheduleForecastRequest"> & {
+  /**
+   * defaults to now if 0.
+   *
+   * @generated from field: int64 from_unix_ms = 1;
+   */
+  fromUnixMs: bigint;
+
+  /**
+   * required.
+   *
+   * @generated from field: int64 until_unix_ms = 2;
+   */
+  untilUnixMs: bigint;
+
+  /**
+   * caps occurrences returned per task; defaults to a server-side limit if 0.
+   *
+   * @generated from field: int32 max_per_task = 3;
+   */
+  maxPerTask: number;
+};
+
+/**
+ * Describes the message v1.ScheduleForecastRequest.
+ * Use `create(ScheduleForecastRequestSchema)` to create a new message.
+ */
+export const ScheduleForecastRequestSchema: GenMessage<ScheduleForecastRequest> = /*@__PURE__*/
+  messageDesc(file_v1_service, 6);
+
+/**
+ * @generated from message v1.ForecastedTask
+ */
+export type ForecastedTask = Message<"v1.ForecastedTask"> & {
+  /**
+   * @generated from field: string task_name = 1;
+   */
+  taskName: string;
+
+  /**
+   * "backup" | "prune" | "check" | "forget"
+   *
+   * @generated from field: string task_type = 2;
+   */
+  taskType: string;
+
+  /**
+   * @generated from field: string plan_id = 3;
+   */
+  planId: string;
+
+  /**
+   * @generated from field: string repo_id = 4;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: repeated int64 occurrences_unix_ms = 5;
+   */
+  occurrencesUnixMs: bigint[];
+};
+
+/**
+ * Describes the message v1.ForecastedTask.
+ * Use `create(ForecastedTaskSchema)` to create a new message.
+ */
+export const ForecastedTaskSchema: GenMessage<ForecastedTask> = /*@__PURE__*/
+  messageDesc(file_v1_service, 7);
+
+/**
+ * @generated from message v1.ScheduleForecastResponse
+ */
+export type ScheduleForecastResponse = Message<"v1.ScheduleForecastResponse"> & {
+  /**
+   * @generated from field: repeated v1.ForecastedTask tasks = 1;
+   */
+  tasks: ForecastedTask[];
+};
+
+/**
+ * Describes the message v1.ScheduleForecastResponse.
+ * Use `create(ScheduleForecastResponseSchema)` to create a new message.
+ */
+export const ScheduleForecastResponseSchema: GenMessage<ScheduleForecastResponse> = /*@__PURE__*/
+  messageDesc(file_v1_service, 8);
+
+/**
  * OpSelector is a message that can be used to select operations e.g. by query.
  *
  * @generated from message v1.OpSelector
@@ -139,7 +405,7 @@ export type OpSelector = Message<"v1.OpSelector"> & {
  * Use `create(OpSelectorSchema)` to create a new message.
  */
 export const OpSelectorSchema: GenMessage<OpSelector> = /*@__PURE__*/
-  messageDesc(file_v1_service, 2);
+  messageDesc(file_v1_service, 9);
 
 /**
  * @generated from message v1.SetupSftpRequest
@@ -173,7 +439,7 @@ export type SetupSftpRequest = Message<"v1.SetupSftpRequest"> & {
  * Use `create(SetupSftpRequestSchema)` to create a new message.
  */
 export const SetupSftpRequestSchema: GenMessage<SetupSftpRequest> = /*@__PURE__*/
-  messageDesc(file_v1_service, 3);
+  messageDesc(file_v1_service, 10);
 
 /**
  * @generated from message v1.SetupSftpResponse
@@ -205,7 +471,7 @@ export type SetupSftpResponse = Message<"v1.SetupSftpResponse"> & {
  * Use `create(SetupSftpResponseSchema)` to create a new message.
  */
 export const SetupSftpResponseSchema: GenMessage<SetupSftpResponse> = /*@__PURE__*/
-  messageDesc(file_v1_service, 4);
+  messageDesc(file_v1_service, 11);
 
 /**
  * @generated from message v1.CheckRepoExistsRequest
@@ -222,7 +488,7 @@ export type CheckRepoExistsRequest = Message<"v1.CheckRepoExistsRequest"> & {
  * Use `create(CheckRepoExistsRequestSchema)` to create a new message.
  */
 export const CheckRepoExistsRequestSchema: GenMessage<CheckRepoExistsRequest> = /*@__PURE__*/
-  messageDesc(file_v1_service, 5);
+  messageDesc(file_v1_service, 12);
 
 /**
  * @generated from message v1.CheckRepoExistsResponse
@@ -249,7 +515,7 @@ export type CheckRepoExistsResponse = Message<"v1.CheckRepoExistsResponse"> & {
  * Use `create(CheckRepoExistsResponseSchema)` to create a new message.
  */
 export const CheckRepoExistsResponseSchema: GenMessage<CheckRepoExistsResponse> = /*@__PURE__*/
-  messageDesc(file_v1_service, 6);
+  messageDesc(file_v1_service, 13);
 
 /**
  * @generated from message v1.AddRepoRequest
@@ -266,7 +532,7 @@ export type AddRepoRequest = Message<"v1.AddRepoRequest"> & {
  * Use `create(AddRepoRequestSchema)` to create a new message.
  */
 export const AddRepoRequestSchema: GenMessage<AddRepoRequest> = /*@__PURE__*/
-  messageDesc(file_v1_service, 7);
+  messageDesc(file_v1_service, 14);
 
 /**
  * @generated from message v1.DoRepoTaskRequest
@@ -288,7 +554,7 @@ export type DoRepoTaskRequest = Message<"v1.DoRepoTaskRequest"> & {
  * Use `create(DoRepoTaskRequestSchema)` to create a new message.
  */
 export const DoRepoTaskRequestSchema: GenMessage<DoRepoTaskRequest> = /*@__PURE__*/
-  messageDesc(file_v1_service, 8);
+  messageDesc(file_v1_service, 15);
 
 /**
  * @generated from enum v1.DoRepoTaskRequest.Task
@@ -334,7 +600,7 @@ export enum DoRepoTaskRequest_Task {
  * Describes the enum v1.DoRepoTaskRequest.Task.
  */
 export const DoRepoTaskRequest_TaskSchema: GenEnum<DoRepoTaskRequest_Task> = /*@__PURE__*/
-  enumDesc(file_v1_service, 8, 0);
+  enumDesc(file_v1_service, 15, 0);
 
 /**
  * @generated from message v1.ClearHistoryRequest
@@ -356,7 +622,7 @@ export type ClearHistoryRequest = Message<"v1.ClearHistoryRequest"> & {
  * Use `create(ClearHistoryRequestSchema)` to create a new message.
  */
 export const ClearHistoryRequestSchema: GenMessage<ClearHistoryRequest> = /*@__PURE__*/
-  messageDesc(file_v1_service, 9);
+  messageDesc(file_v1_service, 16);
 
 /**
  * @generated from message v1.ForgetRequest
@@ -383,7 +649,7 @@ export type ForgetRequest = Message<"v1.ForgetRequest"> & {
  * Use `create(ForgetRequestSchema)` to create a new message.
  */
 export const ForgetRequestSchema: GenMessage<ForgetRequest> = /*@__PURE__*/
-  messageDesc(file_v1_service, 10);
+  messageDesc(file_v1_service, 17);
 
 /**
  * @generated from message v1.ListSnapshotsRequest
@@ -405,7 +671,7 @@ export type ListSnapshotsRequest = Message<"v1.ListSnapshotsRequest"> & {
  * Use `create(ListSnapshotsRequestSchema)` to create a new message.
  */
 export const ListSnapshotsRequestSchema: GenMessage<ListSnapshotsRequest> = /*@__PURE__*/
-  messageDesc(file_v1_service, 11);
+  messageDesc(file_v1_service, 18);
 
 /**
  * @generated from message v1.GetOperationsRequest
@@ -429,7 +695,7 @@ export type GetOperationsRequest = Message<"v1.GetOperationsRequest"> & {
  * Use `create(GetOperationsRequestSchema)` to create a new message.
  */
 export const GetOperationsRequestSchema: GenMessage<GetOperationsRequest> = /*@__PURE__*/
-  messageDesc(file_v1_service, 12);
+  messageDesc(file_v1_service, 19);
 
 /**
  * @generated from message v1.RestoreSnapshotRequest
@@ -466,7 +732,7 @@ export type RestoreSnapshotRequest = Message<"v1.RestoreSnapshotRequest"> & {
  * Use `create(RestoreSnapshotRequestSchema)` to create a new message.
  */
 export const RestoreSnapshotRequestSchema: GenMessage<RestoreSnapshotRequest> = /*@__PURE__*/
-  messageDesc(file_v1_service, 13);
+  messageDesc(file_v1_service, 20);
 
 /**
  * @generated from message v1.ListSnapshotFilesRequest
@@ -493,7 +759,7 @@ export type ListSnapshotFilesRequest = Message<"v1.ListSnapshotFilesRequest"> & 
  * Use `create(ListSnapshotFilesRequestSchema)` to create a new message.
  */
 export const ListSnapshotFilesRequestSchema: GenMessage<ListSnapshotFilesRequest> = /*@__PURE__*/
-  messageDesc(file_v1_service, 14);
+  messageDesc(file_v1_service, 21);
 
 /**
  * @generated from message v1.ListSnapshotFilesResponse
@@ -515,7 +781,7 @@ export type ListSnapshotFilesResponse = Message<"v1.ListSnapshotFilesResponse"> 
  * Use `create(ListSnapshotFilesResponseSchema)` to create a new message.
  */
 export const ListSnapshotFilesResponseSchema: GenMessage<ListSnapshotFilesResponse> = /*@__PURE__*/
-  messageDesc(file_v1_service, 15);
+  messageDesc(file_v1_service, 22);
 
 /**
  * @generated from message v1.LogDataRequest
@@ -532,7 +798,7 @@ export type LogDataRequest = Message<"v1.LogDataRequest"> & {
  * Use `create(LogDataRequestSchema)` to create a new message.
  */
 export const LogDataRequestSchema: GenMessage<LogDataRequest> = /*@__PURE__*/
-  messageDesc(file_v1_service, 16);
+  messageDesc(file_v1_service, 23);
 
 /**
  * @generated from message v1.GetDownloadURLRequest
@@ -554,7 +820,7 @@ export type GetDownloadURLRequest = Message<"v1.GetDownloadURLRequest"> & {
  * Use `create(GetDownloadURLRequestSchema)` to create a new message.
  */
 export const GetDownloadURLRequestSchema: GenMessage<GetDownloadURLRequest> = /*@__PURE__*/
-  messageDesc(file_v1_service, 17);
+  messageDesc(file_v1_service, 24);
 
 /**
  * @generated from message v1.LsEntry
@@ -616,7 +882,7 @@ export type LsEntry = Message<"v1.LsEntry"> & {
  * Use `create(LsEntrySchema)` to create a new message.
  */
 export const LsEntrySchema: GenMessage<LsEntry> = /*@__PURE__*/
-  messageDesc(file_v1_service, 18);
+  messageDesc(file_v1_service, 25);
 
 /**
  * @generated from message v1.RunCommandRequest
@@ -638,7 +904,7 @@ export type RunCommandRequest = Message<"v1.RunCommandRequest"> & {
  * Use `create(RunCommandRequestSchema)` to create a new message.
  */
 export const RunCommandRequestSchema: GenMessage<RunCommandRequest> = /*@__PURE__*/
-  messageDesc(file_v1_service, 19);
+  messageDesc(file_v1_service, 26);
 
 /**
  * @generated from message v1.SummaryDashboardResponse
@@ -670,7 +936,7 @@ export type SummaryDashboardResponse = Message<"v1.SummaryDashboardResponse"> & 
  * Use `create(SummaryDashboardResponseSchema)` to create a new message.
  */
 export const SummaryDashboardResponseSchema: GenMessage<SummaryDashboardResponse> = /*@__PURE__*/
-  messageDesc(file_v1_service, 20);
+  messageDesc(file_v1_service, 27);
 
 /**
  * @generated from message v1.SummaryDashboardResponse.Summary
@@ -741,7 +1007,7 @@ export type SummaryDashboardResponse_Summary = Message<"v1.SummaryDashboardRespo
  * Use `create(SummaryDashboardResponse_SummarySchema)` to create a new message.
  */
 export const SummaryDashboardResponse_SummarySchema: GenMessage<SummaryDashboardResponse_Summary> = /*@__PURE__*/
-  messageDesc(file_v1_service, 20, 0);
+  messageDesc(file_v1_service, 27, 0);
 
 /**
  * @generated from message v1.SummaryDashboardResponse.BackupChart
@@ -778,7 +1044,7 @@ export type SummaryDashboardResponse_BackupChart = Message<"v1.SummaryDashboardR
  * Use `create(SummaryDashboardResponse_BackupChartSchema)` to create a new message.
  */
 export const SummaryDashboardResponse_BackupChartSchema: GenMessage<SummaryDashboardResponse_BackupChart> = /*@__PURE__*/
-  messageDesc(file_v1_service, 20, 1);
+  messageDesc(file_v1_service, 27, 1);
 
 /**
  * @generated from message v1.GeneratePairingTokenRequest
@@ -818,7 +1084,7 @@ export type GeneratePairingTokenRequest = Message<"v1.GeneratePairingTokenReques
  * Use `create(GeneratePairingTokenRequestSchema)` to create a new message.
  */
 export const GeneratePairingTokenRequestSchema: GenMessage<GeneratePairingTokenRequest> = /*@__PURE__*/
-  messageDesc(file_v1_service, 21);
+  messageDesc(file_v1_service, 28);
 
 /**
  * @generated from message v1.GeneratePairingTokenResponse
@@ -837,7 +1103,46 @@ export type GeneratePairingTokenResponse = Message<"v1.GeneratePairingTokenRespo
  * Use `create(GeneratePairingTokenResponseSchema)` to create a new message.
  */
 export const GeneratePairingTokenResponseSchema: GenMessage<GeneratePairingTokenResponse> = /*@__PURE__*/
-  messageDesc(file_v1_service, 22);
+  messageDesc(file_v1_service, 29);
+
+/**
+ * Bottleneck classifies what is limiting backup throughput, derived from the trailing window of
+ * ThroughputSample data. Best-effort; UNKNOWN when there isn't enough signal to say.
+ *
+ * @generated from enum v1.Bottleneck
+ */
+export enum Bottleneck {
+  /**
+   * @generated from enum value: BOTTLENECK_UNKNOWN = 0;
+   */
+  UNKNOWN = 0,
+
+  /**
+   * @generated from enum value: BOTTLENECK_UNCONSTRAINED = 1;
+   */
+  UNCONSTRAINED = 1,
+
+  /**
+   * @generated from enum value: BOTTLENECK_CPU = 2;
+   */
+  CPU = 2,
+
+  /**
+   * @generated from enum value: BOTTLENECK_NETWORK = 3;
+   */
+  NETWORK = 3,
+
+  /**
+   * @generated from enum value: BOTTLENECK_SOURCE_IO = 4;
+   */
+  SOURCE_IO = 4,
+}
+
+/**
+ * Describes the enum v1.Bottleneck.
+ */
+export const BottleneckSchema: GenEnum<Bottleneck> = /*@__PURE__*/
+  enumDesc(file_v1_service, 0);
 
 /**
  * @generated from service v1.Backrest
@@ -983,6 +1288,28 @@ export const Backrest: GenService<{
     methodKind: "unary";
     input: typeof SetPausedRequestSchema;
     output: typeof PauseStateSchema;
+  },
+  /**
+   * GetActivityStream streams pause state, running/upcoming tasks, and throughput samples as a
+   * single subscription for the dashboard's activity panel.
+   *
+   * @generated from rpc v1.Backrest.GetActivityStream
+   */
+  getActivityStream: {
+    methodKind: "server_streaming";
+    input: typeof EmptySchema;
+    output: typeof ActivityUpdateSchema;
+  },
+  /**
+   * GetScheduleForecast returns, for every enabled plan/repo task, the occurrences its schedule
+   * would produce within [from_unix_ms, until_unix_ms), for visualizing collisions across plans.
+   *
+   * @generated from rpc v1.Backrest.GetScheduleForecast
+   */
+  getScheduleForecast: {
+    methodKind: "unary";
+    input: typeof ScheduleForecastRequestSchema;
+    output: typeof ScheduleForecastResponseSchema;
   },
   /**
    * GetLogs returns the keyed large data for the given operation.
