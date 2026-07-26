@@ -15,8 +15,10 @@ import (
 
 type testTask struct {
 	tasks.BaseTask
-	onRun  func() error
-	onNext func(curTime time.Time) *time.Time
+	onRun    func() error
+	onRunCtx func(ctx context.Context) error // if set, takes priority over onRun.
+	onNext   func(curTime time.Time) *time.Time
+	op       *v1.Operation // if set, attached to the ScheduledTask returned by Next.
 }
 
 var _ tasks.Task = &testTask{}
@@ -41,10 +43,14 @@ func (t *testTask) Next(curTime time.Time, runner tasks.TaskRunner) (tasks.Sched
 	return tasks.ScheduledTask{
 		Task:  t,
 		RunAt: *at,
+		Op:    t.op,
 	}, nil
 }
 
 func (t *testTask) Run(ctx context.Context, st tasks.ScheduledTask, runner tasks.TaskRunner) error {
+	if t.onRunCtx != nil {
+		return t.onRunCtx(ctx)
+	}
 	return t.onRun()
 }
 

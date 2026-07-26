@@ -50,6 +50,8 @@ import { alerts } from "../components/common/Alerts";
 import { useShowModal } from "../components/common/ModalManager";
 import { uiBuildVersion } from "../state/buildcfg";
 import { ActivityBar } from "../components/layout/ActivityBar";
+import { PauseControl } from "../components/layout/PauseControl";
+import { PauseBanner } from "../components/layout/PauseBanner";
 import { OperationStatus } from "../../gen/ts/v1/operations_pb";
 import { useResourceStatus } from "../api/resourceStatus";
 import LogoSvg from "../../assets/logo.svg";
@@ -915,6 +917,7 @@ export const App: React.FC = () => {
           >
             {config && config.instance ? config.instance : undefined}
           </Text>
+          <PauseControl />
           <ColorModeButton color="white" />
           {config && !config.auth?.disabled && (
             <Button
@@ -932,6 +935,8 @@ export const App: React.FC = () => {
           )}
         </Flex>
       </Flex>
+
+      <PauseBanner />
 
       {/* MAIN LAYOUT */}
       <Flex flex="1" overflow="hidden">

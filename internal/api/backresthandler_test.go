@@ -718,13 +718,13 @@ func TestCancelBackup(t *testing.T) {
 	if err := testutil.Retry(t, ctx, func() error {
 		if slices.IndexFunc(getOperations(t, sut.oplog), func(op *v1.Operation) bool {
 			_, ok := op.GetOp().(*v1.Operation_OperationBackup)
-			return op.Status == v1.OperationStatus_STATUS_ERROR && ok
+			return op.Status == v1.OperationStatus_STATUS_USER_CANCELLED && ok
 		}) == -1 {
 			return errors.New("backup operation not found")
 		}
 		return nil
 	}); err != nil {
-		t.Fatalf("Couldn't find failed canceled backup operation in oplog")
+		t.Fatalf("Couldn't find cancelled backup operation in oplog")
 	}
 }
 
@@ -1045,6 +1045,142 @@ func TestMultihostIndexSnapshots(t *testing.T) {
 	}
 	if countSnapshotOperations(ops2) != 2 {
 		t.Errorf("expected exactly 2 snapshot operation in sut2 log, got %d", countSnapshotOperations(ops2))
+	}
+}
+
+func TestSetPaused(t *testing.T) {
+	t.Parallel()
+
+	sut := createSystemUnderTest(t, createConfigManager(&v1.Config{
+		Version:  4,
+		Modno:    1234,
+		Instance: "test",
+	}))
+
+	ctx := context.Background()
+
+	res, err := sut.handler.SetPaused(ctx, connect.NewRequest(&v1.SetPausedRequest{
+		Paused:          true,
+		DurationSeconds: 3600,
+		Reason:          "maintenance",
+	}))
+	if err != nil {
+		t.Fatalf("SetPaused(true) error = %v", err)
+	}
+	if !res.Msg.Paused {
+		t.Errorf("expected response Paused = true")
+	}
+	if res.Msg.PausedUntilUnixMs == 0 {
+		t.Errorf("expected response PausedUntilUnixMs to be set")
+	}
+
+	cfg, err := sut.handler.config.Get()
+	if err != nil {
+		t.Fatalf("config.Get() error = %v", err)
+	}
+	if cfg.Modno != 1235 {
+		t.Errorf("expected Modno bumped to 1235, got %d", cfg.Modno)
+	}
+	if !cfg.GetPauseState().GetPaused() {
+		t.Errorf("expected stored config to be paused")
+	}
+
+	res, err = sut.handler.SetPaused(ctx, connect.NewRequest(&v1.SetPausedRequest{Paused: false}))
+	if err != nil {
+		t.Fatalf("SetPaused(false) error = %v", err)
+	}
+	if res.Msg.Paused {
+		t.Errorf("expected response Paused = false")
+	}
+
+	cfg, err = sut.handler.config.Get()
+	if err != nil {
+		t.Fatalf("config.Get() error = %v", err)
+	}
+	if cfg.Modno != 1236 {
+		t.Errorf("expected Modno bumped to 1236, got %d", cfg.Modno)
+	}
+	if cfg.GetPauseState().GetPaused() {
+		t.Errorf("expected stored config to no longer be paused")
+	}
+}
+
+func TestInteractiveRPCsRejectedWhilePaused(t *testing.T) {
+	t.Parallel()
+
+	sut := createSystemUnderTest(t, createConfigManager(&v1.Config{
+		Version:  4,
+		Modno:    1234,
+		Instance: "test",
+		Repos: []*v1.Repo{
+			{
+				Id:       "local",
+				Guid:     cryptoutil.MustRandomID(cryptoutil.DefaultIDBits),
+				Uri:      t.TempDir(),
+				Password: "test",
+				Flags:    []string{"--no-cache"},
+			},
+		},
+		Plans: []*v1.Plan{
+			{
+				Id:   "test",
+				Repo: "local",
+				Paths: []string{
+					t.TempDir(),
+				},
+				Schedule: &v1.Schedule{
+					Schedule: &v1.Schedule_Disabled{Disabled: true},
+				},
+			},
+		},
+	}))
+
+	ctx, cancel := testutil.WithDeadlineFromTest(t, context.Background())
+	defer cancel()
+
+	if _, err := sut.handler.SetPaused(ctx, connect.NewRequest(&v1.SetPausedRequest{Paused: true})); err != nil {
+		t.Fatalf("SetPaused(true) error = %v", err)
+	}
+
+	assertFailedPrecondition := func(t *testing.T, name string, err error) {
+		t.Helper()
+		if err == nil {
+			t.Errorf("%s: expected an error while paused, got nil", name)
+			return
+		}
+		if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+			t.Errorf("%s: expected CodeFailedPrecondition, got %v (%v)", name, connect.CodeOf(err), err)
+		}
+	}
+
+	// Backup and RunCommand must reject promptly rather than hang: Backup blocks on a run-loop
+	// callback that only fires once a task executes, and the run loop won't dequeue anything
+	// while paused. RunCommand bypasses the queue entirely via a direct RunTask call, so it
+	// needs its own guard regardless of the run loop's state.
+	_, err := sut.handler.Backup(ctx, connect.NewRequest(&v1.BackupRequest{Value: "test"}))
+	assertFailedPrecondition(t, "Backup", err)
+
+	_, err = sut.handler.RunCommand(ctx, connect.NewRequest(&v1.RunCommandRequest{RepoId: "local", Command: "help"}))
+	assertFailedPrecondition(t, "RunCommand", err)
+
+	_, err = sut.handler.DoRepoTask(ctx, connect.NewRequest(&v1.DoRepoTaskRequest{RepoId: "local", Task: v1.DoRepoTaskRequest_TASK_STATS}))
+	assertFailedPrecondition(t, "DoRepoTask", err)
+
+	_, err = sut.handler.Restore(ctx, connect.NewRequest(&v1.RestoreSnapshotRequest{RepoId: "local", Target: filepath.Join(t.TempDir(), "restore-dest")}))
+	assertFailedPrecondition(t, "Restore", err)
+
+	// TASK_UNLOCK is exempt: it releases a repo lock rather than running restic against backup
+	// data, and may be exactly what's needed while paused.
+	if _, err := sut.handler.DoRepoTask(ctx, connect.NewRequest(&v1.DoRepoTaskRequest{RepoId: "local", Task: v1.DoRepoTaskRequest_TASK_UNLOCK})); err != nil {
+		t.Errorf("expected DoRepoTask(TASK_UNLOCK) to succeed while paused, got %v", err)
+	}
+
+	// Resuming should immediately allow interactive RPCs again.
+	if _, err := sut.handler.SetPaused(ctx, connect.NewRequest(&v1.SetPausedRequest{Paused: false})); err != nil {
+		t.Fatalf("SetPaused(false) error = %v", err)
+	}
+	if _, err := sut.handler.RunCommand(ctx, connect.NewRequest(&v1.RunCommandRequest{RepoId: "local", Command: "help"})); err != nil {
+		t.Errorf("expected RunCommand to succeed after resume, got %v", err)
 	}
 }
 

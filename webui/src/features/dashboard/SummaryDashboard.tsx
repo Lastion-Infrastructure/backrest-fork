@@ -1,6 +1,7 @@
 import {
   Card,
   Flex,
+  Grid,
   Stack,
   Heading,
   Text,
@@ -38,7 +39,7 @@ import { OperationStatus } from "../../../gen/ts/v1/operations_pb";
 import { isMobile } from "../../lib/browserUtil";
 import { useNavigate } from "react-router";
 import { toJsonString } from "@bufbuild/protobuf";
-import { ConfigSchema, Multihost } from "../../../gen/ts/v1/config_pb";
+import { ConfigSchema, Multihost, Repo } from "../../../gen/ts/v1/config_pb";
 import { useSyncStates } from "../../state/peerStates";
 import { PeerState } from "../../../gen/ts/v1sync/syncservice_pb";
 import { PeerStateConnectionStatusIcon } from "../../components/common/SyncStateIcon";
@@ -46,6 +47,8 @@ import * as m from "../../paraglide/messages";
 import { DataListRoot, DataListItem } from "../../components/ui/data-list";
 import { EmptyState } from "../../components/ui/empty-state";
 import { FiDatabase, FiServer } from "react-icons/fi";
+import { Tooltip as UiTooltip } from "../../components/ui/tooltip";
+import { buildRepositoryHealth, HealthStatus } from "./repositoryHealth";
 
 export const SummaryDashboard = () => {
   const [config] = useConfig();
@@ -107,6 +110,11 @@ export const SummaryDashboard = () => {
     <Stack gap={8} width="full">
       {/* Multihost summary if any available */}
       <MultihostSummary multihostConfig={config?.multihost || null} />
+
+      <RepositoryHealthTimeline
+        repos={config?.repos || []}
+        summaries={summaryData.repoSummaries}
+      />
 
       {/* Repos and plans section */}
       <Stack gap={4}>
@@ -171,11 +179,222 @@ export const SummaryDashboard = () => {
   );
 };
 
+const healthColor: Record<HealthStatus, string> = {
+  healthy: "green.500",
+  warning: "orange.400",
+  failed: "red.500",
+  noData: "gray.400",
+};
+
+const healthLabel = (status: HealthStatus) =>
+  ({
+    healthy: m.dashboard_health_healthy(),
+    warning: m.dashboard_health_warning(),
+    failed: m.dashboard_health_failed(),
+    noData: m.dashboard_health_no_data(),
+  })[status];
+
+const operationStatusLabel = (status: OperationStatus) => {
+  switch (status) {
+    case OperationStatus.STATUS_SUCCESS:
+      return m.dashboard_health_result_success();
+    case OperationStatus.STATUS_WARNING:
+      return m.dashboard_health_result_warning();
+    case OperationStatus.STATUS_USER_CANCELLED:
+      return m.dashboard_health_result_user_cancelled();
+    case OperationStatus.STATUS_SYSTEM_CANCELLED:
+      return m.dashboard_health_result_system_cancelled();
+    case OperationStatus.STATUS_ERROR:
+      return m.dashboard_health_result_error();
+    default:
+      return m.dashboard_health_no_data();
+  }
+};
+
+const RepositoryHealthTimeline = ({
+  repos,
+  summaries,
+}: {
+  repos: Repo[];
+  summaries: SummaryDashboardResponse_Summary[];
+}) => {
+  const navigate = useNavigate();
+  const health = useMemo(
+    () => buildRepositoryHealth(repos, summaries),
+    [repos, summaries],
+  );
+  const days = useMemo(() => health[0]?.days ?? [], [health]);
+  const counts = health.reduce(
+    (result, repo) => {
+      result[repo.status]++;
+      return result;
+    },
+    { healthy: 0, warning: 0, failed: 0, noData: 0 },
+  );
+
+  return (
+    <Stack gap={4}>
+      <Heading size="md">{m.dashboard_health_title()}</Heading>
+      <Card.Root>
+        <Card.Body>
+          <Flex gap={5} wrap="wrap" mb={5}>
+            <Text fontWeight="medium">
+              {m.dashboard_health_active({ count: health.length })}
+            </Text>
+            {(["healthy", "warning", "failed", "noData"] as HealthStatus[]).map(
+              (status) => (
+                <Flex key={status} align="center" gap={1.5}>
+                  <Box
+                    boxSize="10px"
+                    borderRadius="sm"
+                    bg={healthColor[status]}
+                  />
+                  <Text fontSize="sm">
+                    {healthLabel(status)}: {counts[status]}
+                  </Text>
+                </Flex>
+              ),
+            )}
+          </Flex>
+          {health.length === 0 ? (
+            <EmptyState
+              title={m.dashboard_health_empty()}
+              icon={<FiDatabase />}
+            />
+          ) : (
+            <Stack gap={2} maxWidth="full">
+              <Grid
+                templateColumns={{ base: "1fr", md: "minmax(120px, 180px) 1fr" }}
+                gap={2}
+                display={{ base: "none", md: "grid" }}
+              >
+                <Box fontSize="xs" color="fg.muted">
+                  {m.dashboard_health_last_30_days()}
+                </Box>
+                <Grid
+                  templateColumns={`repeat(${days.length}, minmax(0, 1fr))`}
+                  gap="2px"
+                  minW={0}
+                >
+                  {days.map((day, index) => {
+                    const showLabel =
+                      index === 0 ||
+                      index === days.length - 1 ||
+                      index % 5 === 0 ||
+                      day.date.getMonth() !== days[index - 1]?.date.getMonth();
+                    return (
+                      <Box
+                        key={day.key}
+                        minW={0}
+                        fontSize="10px"
+                        color="fg.muted"
+                        whiteSpace="nowrap"
+                        overflow="hidden"
+                        textOverflow="ellipsis"
+                      >
+                        {showLabel
+                          ? day.date.toLocaleDateString(undefined, {
+                              month: "short",
+                              day: "numeric",
+                            })
+                          : ""}
+                      </Box>
+                    );
+                  })}
+                </Grid>
+              </Grid>
+              {health.map((repo) => (
+                <Grid
+                  key={repo.id}
+                  templateColumns={{ base: "1fr", md: "minmax(120px, 180px) 1fr" }}
+                  gap={2}
+                  alignItems="center"
+                >
+                  <Box
+                    cursor="pointer"
+                    fontWeight="medium"
+                    overflow="hidden"
+                    textOverflow="ellipsis"
+                    whiteSpace="nowrap"
+                    onClick={() => navigate(`/repo/${repo.id}`)}
+                  >
+                    {repo.id}
+                  </Box>
+                  <Grid
+                    templateColumns={`repeat(${repo.days.length}, minmax(0, 1fr))`}
+                    gap="2px"
+                    minW={0}
+                  >
+                    {repo.days.map((day) => {
+                      const status = day.backup?.status ?? "noData";
+                      const tooltip = (
+                        <Stack gap={0} fontSize="xs">
+                          <Text fontWeight="bold">{repo.id}</Text>
+                          <Text>{day.date.toLocaleDateString()}</Text>
+                          <Text>{healthLabel(status)}</Text>
+                          {day.backup && (
+                            <>
+                              <Text fontWeight="medium">
+                                {operationStatusLabel(
+                                  day.backup.operationStatus,
+                                )}
+                              </Text>
+                              {day.backup.flowId > 0 && (
+                                <Text>
+                                  {m.dashboard_health_operation({
+                                    id: day.backup.flowId,
+                                  })}
+                                </Text>
+                              )}
+                              <Text>{formatTime(day.backup.timestampMs)}</Text>
+                              <Text>
+                                {m.dashboard_health_tooltip_details({
+                                  duration: formatDuration(
+                                    day.backup.durationMs,
+                                  ),
+                                  bytes: formatBytes(day.backup.bytesAdded),
+                                })}
+                              </Text>
+                              {status !== "healthy" && (
+                                <Text>{m.dashboard_health_inspect_logs()}</Text>
+                              )}
+                            </>
+                          )}
+                        </Stack>
+                      );
+                      return (
+                        <UiTooltip key={day.key} content={tooltip} portalled>
+                          <Box
+                            aria-label={`${repo.id} ${day.key} ${healthLabel(status)}`}
+                            minW={0}
+                            aspectRatio={1}
+                            borderRadius="sm"
+                            bg={healthColor[status]}
+                            cursor="pointer"
+                            onClick={() => navigate(`/repo/${repo.id}`)}
+                          />
+                        </UiTooltip>
+                      );
+                    })}
+                  </Grid>
+                </Grid>
+              ))}
+            </Stack>
+          )}
+        </Card.Body>
+      </Card.Root>
+    </Stack>
+  );
+};
+
 const SummaryPanel = ({
   summary,
 }: {
   summary: SummaryDashboardResponse_Summary;
 }) => {
+  const [config] = useConfig();
+  const isPaused = config?.pauseState?.paused ?? false;
+
   const recentBackupsChart: {
     idx: number;
     time: number;
@@ -295,9 +514,11 @@ const SummaryPanel = ({
               label={m.dashboard_card_next_backup()}
               value={
                 <DataValue>
-                  {summary.nextBackupTimeMs
-                    ? formatTime(Number(summary.nextBackupTimeMs))
-                    : m.dashboard_card_none_scheduled()}
+                  {isPaused
+                    ? m.pause_next_backup_paused()
+                    : summary.nextBackupTimeMs
+                      ? formatTime(Number(summary.nextBackupTimeMs))
+                      : m.dashboard_card_none_scheduled()}
                 </DataValue>
               }
             />

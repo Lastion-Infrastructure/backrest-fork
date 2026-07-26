@@ -24,6 +24,17 @@ message Config {
   Multihost multihost = 7 [json_name="sync"];
   HomeAssistantMqtt home_assistant_mqtt = 8 [json_name="homeAssistantMqtt"];
   AdvancedHealth advanced_health = 9 [json_name="advancedHealth"];
+  PauseState pause_state = 10 [json_name="pauseState"];
+}
+
+// PauseState holds the global pause/stop state for the orchestrator. When paused, no new
+// tasks are dequeued from the task queue; queued tasks remain queued (preserving their
+// pending oplog entries) until the pause is lifted or expires.
+message PauseState {
+  bool paused = 1 [json_name="paused"];
+  int64 paused_at_unix_ms = 2 [json_name="pausedAtUnixMs"];
+  int64 paused_until_unix_ms = 3 [json_name="pausedUntilUnixMs"]; // 0 means indefinite.
+  string reason = 4 [json_name="reason"];
 }
 
 message HomeAssistantMqtt {

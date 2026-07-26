@@ -46,8 +46,13 @@ type Orchestrator struct {
 	logStore           *logstore.LogStore
 	resticBin          string
 
-	taskCancelMu sync.Mutex
-	taskCancel   map[int64]context.CancelFunc
+	taskCancelMu     sync.Mutex
+	taskCancel       map[int64]context.CancelFunc
+	taskCancelStatus map[int64]v1.OperationStatus // op id -> desired terminal status, set just before cancel().
+
+	// pauseWake is signalled (non-blocking, cap 1) whenever the config changes, so that
+	// waitWhilePaused re-checks the pause state promptly instead of only on its next poll.
+	pauseWake chan struct{}
 
 	// now for the purpose of testing; used by Run() to get the current time.
 	now func() time.Time
@@ -73,12 +78,14 @@ func (st stContainer) Less(other stContainer) bool {
 func NewOrchestrator(resticBin string, cfgMgr *config.ConfigManager, log *oplog.OpLog, logStore *logstore.LogStore) (*Orchestrator, error) {
 	// create the orchestrator.
 	o := &Orchestrator{
-		OpLog:      log,
-		configMgr:  cfgMgr,
-		taskQueue:  queue.NewTimePriorityQueue[stContainer](),
-		logStore:   logStore,
-		taskCancel: make(map[int64]context.CancelFunc),
-		resticBin:  resticBin,
+		OpLog:            log,
+		configMgr:        cfgMgr,
+		taskQueue:        queue.NewTimePriorityQueue[stContainer](),
+		logStore:         logStore,
+		taskCancel:       make(map[int64]context.CancelFunc),
+		taskCancelStatus: make(map[int64]v1.OperationStatus),
+		pauseWake:        make(chan struct{}, 1),
+		resticBin:        resticBin,
 	}
 
 	// verify the operation log and mark any incomplete operations as failed.
@@ -227,6 +234,44 @@ func (o *Orchestrator) curTime() time.Time {
 	return time.Now()
 }
 
+// waitWhilePaused blocks the caller while the orchestrator is paused, returning as soon as the
+// pause is lifted, its deadline expires, or ctx is cancelled. Tasks are left in the queue while
+// paused (the caller should simply not Dequeue), which keeps their PENDING oplog entries intact
+// for the UI's "next backup time" display.
+func (o *Orchestrator) waitWhilePaused(ctx context.Context) {
+	for {
+		o.mu.Lock()
+		cfg := o.config
+		o.mu.Unlock()
+
+		if !config.IsPaused(cfg, o.curTime()) {
+			return
+		}
+
+		var wake <-chan time.Time
+		var timer *time.Timer
+		if until := cfg.GetPauseState().GetPausedUntilUnixMs(); until != 0 {
+			if d := time.UnixMilli(until).Sub(o.curTime()); d > 0 {
+				timer = time.NewTimer(d)
+				wake = timer.C
+			}
+		}
+
+		select {
+		case <-ctx.Done():
+			if timer != nil {
+				timer.Stop()
+			}
+			return
+		case <-o.pauseWake:
+		case <-wake:
+		}
+		if timer != nil {
+			timer.Stop()
+		}
+	}
+}
+
 func (o *Orchestrator) applyConfig(cfg *v1.Config) error {
 	for _, repo := range cfg.Repos {
 		if repo.Guid == "" {
@@ -237,6 +282,15 @@ func (o *Orchestrator) applyConfig(cfg *v1.Config) error {
 	o.config = proto.Clone(cfg).(*v1.Config)
 	o.repoPool = newResticRepoPool(o.resticBin, o.config)
 	o.mu.Unlock()
+
+	// Wake waitWhilePaused promptly on every config change (e.g. a pause/resume toggle) rather
+	// than relying on it to notice on its next poll. Non-blocking: a coalesced duplicate signal
+	// just causes one extra harmless re-check.
+	select {
+	case o.pauseWake <- struct{}{}:
+	default:
+	}
+
 	return o.ScheduleDefaultTasks(cfg)
 }
 
@@ -366,6 +420,7 @@ func (o *Orchestrator) CancelOperation(operationId int64, status v1.OperationSta
 	if idx == -1 {
 		o.taskCancelMu.Lock()
 		if cancel, ok := o.taskCancel[operationId]; ok {
+			o.taskCancelStatus[operationId] = status
 			cancel()
 		}
 		o.taskCancelMu.Unlock()
@@ -388,6 +443,19 @@ func (o *Orchestrator) CancelOperation(operationId int64, status v1.OperationSta
 	}
 
 	return nil
+}
+
+// CancelAllRunning cancels the context of every currently in-flight task, marking each with the
+// given terminal status once it exits (see updateOperationStatus / taskCancelStatus). Queued
+// tasks that have not started yet are unaffected; pause the run loop first if the intent is that
+// nothing new starts either.
+func (o *Orchestrator) CancelAllRunning(status v1.OperationStatus) {
+	o.taskCancelMu.Lock()
+	defer o.taskCancelMu.Unlock()
+	for id, cancel := range o.taskCancel {
+		o.taskCancelStatus[id] = status
+		cancel()
+	}
 }
 
 func (o *Orchestrator) cancelHelper(op *v1.Operation, status v1.OperationStatus) error {
@@ -415,6 +483,12 @@ func (o *Orchestrator) Run(ctx context.Context) {
 
 	// Main task processing loop
 	for {
+		if ctx.Err() != nil {
+			zap.L().Info("shutting down orchestrator loop, context cancelled.")
+			break
+		}
+
+		o.waitWhilePaused(ctx)
 		if ctx.Err() != nil {
 			zap.L().Info("shutting down orchestrator loop, context cancelled.")
 			break
@@ -652,6 +726,7 @@ func (o *Orchestrator) cleanupTaskContext(ctx context.Context, op *v1.Operation,
 	if op != nil {
 		o.taskCancelMu.Lock()
 		delete(o.taskCancel, op.Id)
+		delete(o.taskCancelStatus, op.Id)
 		o.taskCancelMu.Unlock()
 	}
 
@@ -687,7 +762,18 @@ func (o *Orchestrator) updateOperationStatus(ctx context.Context, op *v1.Operati
 		// Handle different error types
 		var taskCancelledError *tasks.TaskCancelledError
 		var taskRetryError *tasks.TaskRetryError
-		if errors.As(err, &taskCancelledError) {
+
+		o.taskCancelMu.Lock()
+		desiredCancelStatus, hasDesiredCancelStatus := o.taskCancelStatus[op.Id]
+		o.taskCancelMu.Unlock()
+
+		if hasDesiredCancelStatus {
+			// Cancelled via CancelOperation/CancelAllRunning: use the status the canceller
+			// requested rather than whatever error shape the interrupted task happened to
+			// return (plain ctx cancellation surfaces as context.Canceled, not a
+			// TaskCancelledError).
+			op.Status = desiredCancelStatus
+		} else if errors.As(err, &taskCancelledError) {
 			op.Status = v1.OperationStatus_STATUS_USER_CANCELLED
 		} else if errors.As(err, &taskRetryError) {
 			op.Status = v1.OperationStatus_STATUS_PENDING

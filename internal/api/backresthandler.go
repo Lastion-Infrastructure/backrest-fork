@@ -82,6 +82,21 @@ func ensurePlanEnabled(plan *v1.Plan) error {
 	return nil
 }
 
+// ensureNotPaused rejects interactive task-scheduling RPCs while the orchestrator is globally
+// paused. This is required, not just a nicety: pausing gates the orchestrator's run loop before
+// it dequeues tasks, and Backup/Forget/DoRepoTask block on a callback that only fires once the
+// run loop actually executes the task. Without this guard those RPCs would hang until resume.
+func (s *BackrestHandler) ensureNotPaused() error {
+	cfg, err := s.config.Get()
+	if err != nil {
+		return fmt.Errorf("failed to get config: %w", err)
+	}
+	if config.IsPaused(cfg, time.Now()) {
+		return connect.NewError(connect.CodeFailedPrecondition, errors.New("backrest is paused; resume to run tasks"))
+	}
+	return nil
+}
+
 // GetConfig implements GET /v1/config
 func (s *BackrestHandler) GetConfig(ctx context.Context, req *connect.Request[emptypb.Empty]) (*connect.Response[v1.Config], error) {
 	c, err := s.config.Get()
@@ -528,6 +543,9 @@ func (s *BackrestHandler) Backup(ctx context.Context, req *connect.Request[v1.Ba
 	if err := ensureRepoEnabled(repo); err != nil {
 		return nil, err
 	}
+	if err := s.ensureNotPaused(); err != nil {
+		return nil, err
+	}
 	wait := make(chan struct{})
 	if err := s.orchestrator.ScheduleTask(tasks.NewOneoffBackupTask(repo, plan, time.Now(), req.Msg.DryRun), tasks.TaskPriorityInteractive, func(e error) {
 		err = e
@@ -548,6 +566,9 @@ func (s *BackrestHandler) Forget(ctx context.Context, req *connect.Request[v1.Fo
 		return nil, err
 	}
 	if err := ensureRepoEnabled(repo); err != nil {
+		return nil, err
+	}
+	if err := s.ensureNotPaused(); err != nil {
 		return nil, err
 	}
 
@@ -639,6 +660,10 @@ func (s BackrestHandler) DoRepoTask(ctx context.Context, req *connect.Request[v1
 		return nil, fmt.Errorf("unknown task %v", req.Msg.Task.String())
 	}
 
+	if err := s.ensureNotPaused(); err != nil {
+		return nil, err
+	}
+
 	wait := make(chan struct{})
 	if err := s.orchestrator.ScheduleTask(task, priority, func(e error) {
 		err = e
@@ -684,6 +709,9 @@ func (s *BackrestHandler) Restore(ctx context.Context, req *connect.Request[v1.R
 			return nil, err
 		}
 	}
+	if err := s.ensureNotPaused(); err != nil {
+		return nil, err
+	}
 
 	at := time.Now()
 	if err := s.orchestrator.ScheduleTask(tasks.NewOneoffRestoreTask(repo, req.Msg.PlanId, 0 /* flowID */, at, req.Msg.SnapshotId, req.Msg.Path, req.Msg.Target), tasks.TaskPriorityInteractive+tasks.TaskPriorityDefault); err != nil {
@@ -703,6 +731,9 @@ func (s *BackrestHandler) RunCommand(ctx context.Context, req *connect.Request[v
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("repo %q not found", req.Msg.RepoId))
 	}
 	if err := ensureRepoEnabled(repo); err != nil {
+		return nil, err
+	}
+	if err := s.ensureNotPaused(); err != nil {
 		return nil, err
 	}
 
@@ -739,6 +770,47 @@ func (s *BackrestHandler) Cancel(ctx context.Context, req *connect.Request[types
 	}
 
 	return connect.NewResponse(&emptypb.Empty{}), nil
+}
+
+// SetPaused globally pauses or resumes the orchestrator. Persisting the state in Config means it
+// survives a restart. When pausing, tasks already queued are left in place (preserving their
+// PENDING oplog entries) and simply won't be dequeued until resumed or the pause expires; the
+// caller may additionally request that in-flight tasks be stopped immediately via StopRunning.
+func (s *BackrestHandler) SetPaused(ctx context.Context, req *connect.Request[v1.SetPausedRequest]) (*connect.Response[v1.PauseState], error) {
+	now := time.Now()
+
+	var pauseState *v1.PauseState
+	if err := s.config.Transform(func(cfg *v1.Config) (*v1.Config, error) {
+		if req.Msg.Paused {
+			var until int64
+			if req.Msg.DurationSeconds > 0 {
+				until = now.Add(time.Duration(req.Msg.DurationSeconds) * time.Second).UnixMilli()
+			}
+			cfg.PauseState = &v1.PauseState{
+				Paused:            true,
+				PausedAtUnixMs:    now.UnixMilli(),
+				PausedUntilUnixMs: until,
+				Reason:            req.Msg.Reason,
+			}
+		} else {
+			cfg.PauseState = &v1.PauseState{Paused: false}
+		}
+		cfg.Modno++
+		pauseState = cfg.PauseState
+		return cfg, nil
+	}); err != nil {
+		return nil, fmt.Errorf("failed to update pause state: %w", err)
+	}
+
+	if req.Msg.Paused && req.Msg.StopRunning {
+		// Best-effort ordering: the orchestrator observes this config change asynchronously
+		// (via its config-change subscription), so there's a narrow window where a task
+		// cancelled here could be rescheduled and start running once more before the run
+		// loop's pause gate takes effect. It will stop on the following cycle regardless.
+		s.orchestrator.CancelAllRunning(v1.OperationStatus_STATUS_USER_CANCELLED)
+	}
+
+	return connect.NewResponse(pauseState), nil
 }
 
 func (s *BackrestHandler) ClearHistory(ctx context.Context, req *connect.Request[v1.ClearHistoryRequest]) (*connect.Response[emptypb.Empty], error) {

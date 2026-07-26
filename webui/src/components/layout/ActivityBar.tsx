@@ -14,8 +14,11 @@ import {
   displayTypeToString,
   getTypeForDisplay,
 } from "../../api/flowDisplayAggregator";
+import { useConfig } from "../../app/provider";
+import * as m from "../../paraglide/messages";
 
 export const ActivityBar = () => {
+  const [config] = useConfig();
   const [activeOperations, setActiveOperations] = useState<Operation[]>([]);
   const setRefresh = useState<number>(0)[1];
 
@@ -59,6 +62,8 @@ export const ActivityBar = () => {
     };
   }, []);
 
+  const paused = config?.pauseState?.paused ?? false;
+
   return (
     <span style={{ color: "white" }}>
       {activeOperations.map((op, idx) => {
@@ -71,6 +76,9 @@ export const ActivityBar = () => {
           </span>
         );
       })}
+      {activeOperations.length === 0 && paused && (
+        <span>{m.pause_next_backup_paused()}</span>
+      )}
     </span>
   );
 };

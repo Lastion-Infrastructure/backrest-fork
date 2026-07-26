@@ -3,6 +3,7 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 
 	v1 "github.com/garethgeorge/backrest/gen/go/v1"
 	"github.com/garethgeorge/backrest/internal/config/migrations"
@@ -20,6 +21,65 @@ func TestMigrationsOnDefaultConfig(t *testing.T) {
 
 	if config.Version != migrations.CurrentVersion {
 		t.Errorf("ApplyMigrations() config.Version = %v, want %v", config.Version, migrations.CurrentVersion)
+	}
+}
+
+func TestIsPaused(t *testing.T) {
+	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name string
+		cfg  *v1.Config
+		want bool
+	}{
+		{
+			name: "no pause state",
+			cfg:  &v1.Config{},
+			want: false,
+		},
+		{
+			name: "explicitly not paused",
+			cfg:  &v1.Config{PauseState: &v1.PauseState{Paused: false}},
+			want: false,
+		},
+		{
+			name: "paused indefinitely",
+			cfg:  &v1.Config{PauseState: &v1.PauseState{Paused: true}},
+			want: true,
+		},
+		{
+			name: "paused with future deadline",
+			cfg: &v1.Config{PauseState: &v1.PauseState{
+				Paused:            true,
+				PausedUntilUnixMs: now.Add(time.Hour).UnixMilli(),
+			}},
+			want: true,
+		},
+		{
+			name: "paused with deadline exactly now",
+			cfg: &v1.Config{PauseState: &v1.PauseState{
+				Paused:            true,
+				PausedUntilUnixMs: now.UnixMilli(),
+			}},
+			want: false,
+		},
+		{
+			name: "paused with lapsed deadline",
+			cfg: &v1.Config{PauseState: &v1.PauseState{
+				Paused:            true,
+				PausedUntilUnixMs: now.Add(-time.Hour).UnixMilli(),
+			}},
+			want: false,
+		},
+	}
+
+	for _, tc := range tests {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsPaused(tc.cfg, now); got != tc.want {
+				t.Errorf("IsPaused() = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

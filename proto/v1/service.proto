@@ -16,6 +16,13 @@ message BackupRequest {
   bool dry_run = 2; // optional, simulate backup without creating snapshot
 }
 
+message SetPausedRequest {
+  bool paused = 1;
+  int64 duration_seconds = 2; // optional, 0 means indefinite. Ignored when paused is false.
+  string reason = 3; // optional, human readable reason shown in the UI.
+  bool stop_running = 4; // when true and paused is true, also cancel any in-flight tasks.
+}
+
 service Backrest {
   rpc GetConfig (google.protobuf.Empty) returns (Config) {}
 
@@ -51,6 +58,10 @@ service Backrest {
 
   // Cancel attempts to cancel a task with the given operation ID. Not guaranteed to succeed.
   rpc Cancel(types.Int64Value) returns (google.protobuf.Empty) {}
+
+  // SetPaused globally pauses or resumes the orchestrator. While paused, no new tasks are
+  // dequeued; in-flight tasks may optionally be stopped immediately via stop_running.
+  rpc SetPaused(SetPausedRequest) returns (PauseState) {}
 
   // GetLogs returns the keyed large data for the given operation.
   rpc GetLogs(LogDataRequest) returns (stream types.BytesValue) {}

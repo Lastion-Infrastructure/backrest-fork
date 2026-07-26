@@ -68,6 +68,8 @@ const (
 	BackrestRestoreProcedure = "/v1.Backrest/Restore"
 	// BackrestCancelProcedure is the fully-qualified name of the Backrest's Cancel RPC.
 	BackrestCancelProcedure = "/v1.Backrest/Cancel"
+	// BackrestSetPausedProcedure is the fully-qualified name of the Backrest's SetPaused RPC.
+	BackrestSetPausedProcedure = "/v1.Backrest/SetPaused"
 	// BackrestGetLogsProcedure is the fully-qualified name of the Backrest's GetLogs RPC.
 	BackrestGetLogsProcedure = "/v1.Backrest/GetLogs"
 	// BackrestRunCommandProcedure is the fully-qualified name of the Backrest's RunCommand RPC.
@@ -109,6 +111,9 @@ type BackrestClient interface {
 	Restore(context.Context, *connect.Request[v1.RestoreSnapshotRequest]) (*connect.Response[emptypb.Empty], error)
 	// Cancel attempts to cancel a task with the given operation ID. Not guaranteed to succeed.
 	Cancel(context.Context, *connect.Request[types.Int64Value]) (*connect.Response[emptypb.Empty], error)
+	// SetPaused globally pauses or resumes the orchestrator. While paused, no new tasks are
+	// dequeued; in-flight tasks may optionally be stopped immediately via stop_running.
+	SetPaused(context.Context, *connect.Request[v1.SetPausedRequest]) (*connect.Response[v1.PauseState], error)
 	// GetLogs returns the keyed large data for the given operation.
 	GetLogs(context.Context, *connect.Request[v1.LogDataRequest]) (*connect.ServerStreamForClient[types.BytesValue], error)
 	// RunCommand executes a generic restic command on the repository.
@@ -227,6 +232,12 @@ func NewBackrestClient(httpClient connect.HTTPClient, baseURL string, opts ...co
 			connect.WithSchema(backrestMethods.ByName("Cancel")),
 			connect.WithClientOptions(opts...),
 		),
+		setPaused: connect.NewClient[v1.SetPausedRequest, v1.PauseState](
+			httpClient,
+			baseURL+BackrestSetPausedProcedure,
+			connect.WithSchema(backrestMethods.ByName("SetPaused")),
+			connect.WithClientOptions(opts...),
+		),
 		getLogs: connect.NewClient[v1.LogDataRequest, types.BytesValue](
 			httpClient,
 			baseURL+BackrestGetLogsProcedure,
@@ -289,6 +300,7 @@ type backrestClient struct {
 	forget               *connect.Client[v1.ForgetRequest, emptypb.Empty]
 	restore              *connect.Client[v1.RestoreSnapshotRequest, emptypb.Empty]
 	cancel               *connect.Client[types.Int64Value, emptypb.Empty]
+	setPaused            *connect.Client[v1.SetPausedRequest, v1.PauseState]
 	getLogs              *connect.Client[v1.LogDataRequest, types.BytesValue]
 	runCommand           *connect.Client[v1.RunCommandRequest, types.Int64Value]
 	getDownloadURL       *connect.Client[v1.GetDownloadURLRequest, types.StringValue]
@@ -373,6 +385,11 @@ func (c *backrestClient) Cancel(ctx context.Context, req *connect.Request[types.
 	return c.cancel.CallUnary(ctx, req)
 }
 
+// SetPaused calls v1.Backrest.SetPaused.
+func (c *backrestClient) SetPaused(ctx context.Context, req *connect.Request[v1.SetPausedRequest]) (*connect.Response[v1.PauseState], error) {
+	return c.setPaused.CallUnary(ctx, req)
+}
+
 // GetLogs calls v1.Backrest.GetLogs.
 func (c *backrestClient) GetLogs(ctx context.Context, req *connect.Request[v1.LogDataRequest]) (*connect.ServerStreamForClient[types.BytesValue], error) {
 	return c.getLogs.CallServerStream(ctx, req)
@@ -430,6 +447,9 @@ type BackrestHandler interface {
 	Restore(context.Context, *connect.Request[v1.RestoreSnapshotRequest]) (*connect.Response[emptypb.Empty], error)
 	// Cancel attempts to cancel a task with the given operation ID. Not guaranteed to succeed.
 	Cancel(context.Context, *connect.Request[types.Int64Value]) (*connect.Response[emptypb.Empty], error)
+	// SetPaused globally pauses or resumes the orchestrator. While paused, no new tasks are
+	// dequeued; in-flight tasks may optionally be stopped immediately via stop_running.
+	SetPaused(context.Context, *connect.Request[v1.SetPausedRequest]) (*connect.Response[v1.PauseState], error)
 	// GetLogs returns the keyed large data for the given operation.
 	GetLogs(context.Context, *connect.Request[v1.LogDataRequest], *connect.ServerStream[types.BytesValue]) error
 	// RunCommand executes a generic restic command on the repository.
@@ -544,6 +564,12 @@ func NewBackrestHandler(svc BackrestHandler, opts ...connect.HandlerOption) (str
 		connect.WithSchema(backrestMethods.ByName("Cancel")),
 		connect.WithHandlerOptions(opts...),
 	)
+	backrestSetPausedHandler := connect.NewUnaryHandler(
+		BackrestSetPausedProcedure,
+		svc.SetPaused,
+		connect.WithSchema(backrestMethods.ByName("SetPaused")),
+		connect.WithHandlerOptions(opts...),
+	)
 	backrestGetLogsHandler := connect.NewServerStreamHandler(
 		BackrestGetLogsProcedure,
 		svc.GetLogs,
@@ -618,6 +644,8 @@ func NewBackrestHandler(svc BackrestHandler, opts ...connect.HandlerOption) (str
 			backrestRestoreHandler.ServeHTTP(w, r)
 		case BackrestCancelProcedure:
 			backrestCancelHandler.ServeHTTP(w, r)
+		case BackrestSetPausedProcedure:
+			backrestSetPausedHandler.ServeHTTP(w, r)
 		case BackrestGetLogsProcedure:
 			backrestGetLogsHandler.ServeHTTP(w, r)
 		case BackrestRunCommandProcedure:
@@ -699,6 +727,10 @@ func (UnimplementedBackrestHandler) Restore(context.Context, *connect.Request[v1
 
 func (UnimplementedBackrestHandler) Cancel(context.Context, *connect.Request[types.Int64Value]) (*connect.Response[emptypb.Empty], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("v1.Backrest.Cancel is not implemented"))
+}
+
+func (UnimplementedBackrestHandler) SetPaused(context.Context, *connect.Request[v1.SetPausedRequest]) (*connect.Response[v1.PauseState], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("v1.Backrest.SetPaused is not implemented"))
 }
 
 func (UnimplementedBackrestHandler) GetLogs(context.Context, *connect.Request[v1.LogDataRequest], *connect.ServerStream[types.BytesValue]) error {

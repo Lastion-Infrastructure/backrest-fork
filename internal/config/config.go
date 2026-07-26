@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	v1 "github.com/garethgeorge/backrest/gen/go/v1"
 	"github.com/garethgeorge/backrest/internal/config/migrations"
@@ -215,4 +216,19 @@ func PopulateRequiredFields(config *v1.Config) (mutated bool, err error) {
 		mutated = true
 	}
 	return
+}
+
+// IsPaused reports whether the orchestrator is currently paused as of now. Expiry is derived
+// here rather than written back to the config: a pause with a paused_until_unix_ms deadline in
+// the past is treated as not-paused without mutating the stored PauseState. Callers that need to
+// reflect the cleared state to the user should do so lazily on the next read.
+func IsPaused(cfg *v1.Config, now time.Time) bool {
+	ps := cfg.GetPauseState()
+	if !ps.GetPaused() {
+		return false
+	}
+	if until := ps.GetPausedUntilUnixMs(); until != 0 && !now.Before(time.UnixMilli(until)) {
+		return false
+	}
+	return true
 }
